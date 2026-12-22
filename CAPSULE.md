@@ -212,8 +212,8 @@ Nie pobrano ani nie włączono go do projektu.
 - Działają wersje sekwencyjna, OpenMP, MPI i OpenCL.
 - Narzędzia pomiarowe (`benchmarks/`) obejmują wszystkie cztery wersje
   (`benchmark`), opóźnienia pojedynczych zapytań (`latency`, percentyl
-  nearest-rank) i precision/recall (`quality`). Eksperymenty i raport (T14, T15)
-  nie są jeszcze wykonane.
+  nearest-rank) i precision/recall (`quality`). Wyniki eksperymentów są w
+  `benchmarks/results/t14/`, a raport w `reports/raport.md`.
 - Zakresy czasu w `benchmark`: `core_s` to jedno wywołanie backendu dla całego
   zbioru z jego walidacją; `total_s = read_s + core_s + write_s`, a dla OpenCL
   także przygotowanie urządzenia (`setup_s`). `MPI_Init` nie jest wliczany.
