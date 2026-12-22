@@ -20,7 +20,7 @@ path = sys.argv[1] if len(sys.argv) > 1 else "benchmark_results.csv"
 prefix = sys.argv[2] if len(sys.argv) > 2 else path.rsplit(".", 1)[0]
 with open(path, newline="") as f:
     rows = list(csv.DictReader(f))
-if any(r["equal_to_reference"] != "1" for r in rows):
+if any(r["equal_to_reference"] == "0" for r in rows):
     print("WARNING: some measurements differ from the reference; do not use them.")
 queries = int(rows[0]["queries"])
 

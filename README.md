@@ -119,35 +119,125 @@ Przy małym `--count` trzeba zmniejszyć `--series` lub `--series-length`;
 przy bardzo gęstym upakowaniu (krótkie `--series-duration`, dużo serii) wolne
 miejsca mogą być zbyt rozproszone i generator też zgłosi błąd.
 
-## Pomiary wydajności (sekwencyjna i OpenMP)
+## Pomiary (cztery wersje, opóźnienia, jakość, pamięć)
 
-Program `benchmark` (`benchmarks/benchmark.cpp`) generuje dane (`--seed`, domyślnie
-1337), a potem mierzy referencję sekwencyjną i OpenMP dla podanych liczb wątków.
-Każdy pomiar sprawdza zgodność wyniku z referencją co do bitu. Wykonuje rozgrzewkę
-i co najmniej 5 pomiarów, w kolejności przeplatanej (pętla po powtórzeniach na
-zewnątrz), żeby dryf obciążenia nie fałszował jednej konfiguracji.
+| Program | Co mierzy |
+| --- | --- |
+| `benchmark` | Czas całego zbioru zapytań: `sequential`, `openmp`, `mpi`, `opencl`; zapytania/s i pamięć |
+| `latency` | Opóźnienie pojedynczych zapytań (mediana, P95, P99) |
+| `quality` | Precision/recall na danych z etykietami serii |
 
-```cmd
-build\benchmark.exe --history 200000 --queries 2000 --threads 1,2,4,6,8,12 --repeats 7 --output wyniki.csv --note "CPU, system"
-python benchmarks\plot_speedup.py wyniki.csv
+Każdy zapisuje surowy CSV (`--output`) i `<output>.meta.txt` z konfiguracją;
+`--note` dopisuje opis sprzętu. `--help` wypisuje wszystkie opcje.
+
+Windows (PowerShell; MPI wymaga MS-MPI i `& $mpiExec -n 4` jak niżej):
+
+```powershell
+.\build\benchmark.exe --history 200000 --queries 2000 --threads 1,2,4,6,8,12 --repeats 7 --output openmp.csv --note "CPU, system"
+.\build\benchmark.exe --backends sequential,opencl --cl-history-tile 4096,65536 --cl-work-group 64,256 --output opencl.csv
+.\build\latency.exe --backends sequential,openmp,opencl --threads 1 --samples 1000 --output latency.csv
+.\build\quality.exe --count 20000 --query-count 200 --seeds 1337,1338,1339 --output quality.csv
+python benchmarks\plot_results.py --prefix wykresy openmp.csv opencl.csv latency.csv quality.csv
 ```
 
-Skrypt wykresów wymaga tylko `matplotlib`. Zapisuje `wyniki_summary.csv` oraz
-`wyniki_plots.png` (czas, S(p), E(p)). Plik `wyniki.csv.meta.txt` zawiera
-konfigurację (kompilator, zmienne OMP, parametry danych). Definicje czasów:
+Linux / WSL z Open MPI (każda liczba procesów to osobne uruchomienie i plik):
+
+```sh
+for p in 1 2 4 6; do
+  mpiexec -n $p ./build-mpi/benchmark --backends sequential,mpi --history 200000 --queries 2000 --output mpi_$p.csv
+done
+mpiexec -n 4 ./build-mpi/latency --backends mpi --samples 1000 --output latency_mpi.csv
+python3 benchmarks/plot_results.py --prefix wykresy mpi_1.csv mpi_2.csv mpi_4.csv mpi_6.csv latency_mpi.csv
+```
+
+### Zasady `benchmark`
+
+Opcje `--history`, `--queries`, `--features`, `--seed` (1337), `--mode`, `--k`,
+`--threshold`, `--window`, `--threads`, `--repeats` (min. 5), `--warmup` (min. 1).
+Dodatkowo:
+
+- `--backends sequential,openmp,mpi,opencl` — domyślnie `sequential` i `openmp`
+  (jeśli zbudowany). Niedostępna implementacja z listy kończy program błędem.
+- `--verify 0` — bez referencji (do pomiaru pamięci); `equal_to_reference` jest puste.
+  Domyślnie `1`: każdy wynik jest porównywany z referencją co do bitu.
+- `--cl-query-tile`, `--cl-history-tile`, `--cl-work-group` przyjmują listy po
+  przecinku; każda kombinacja to osobna konfiguracja (0 = automatycznie).
+- Kolejność jest przeplatana (pętla po powtórzeniach na zewnątrz).
+
+MPI: dane generuje, mierzy i zapisuje tylko ranga 0; referencję liczy też tylko
+ona, a pozostałe rangi w tym czasie śpią, żeby nie zajmować rdzeni. MPI jest
+inicjalizowane wyłącznie, gdy `--backends` zawiera `mpi`; uruchomienie przez
+`mpiexec -n >1` bez `mpi` kończy się błędem zamiast powstania kopii programu.
+`openmp` razem z `mpi` wymaga jednego procesu; w Open MPI dodaj wtedy
+`--bind-to none`, bo inaczej wątki mogą zostać przypięte do jednego rdzenia.
+
+### Kolumny `benchmark`
 
 | Kolumna | Zakres |
 | --- | --- |
+| `threads`, `processes` | Wątki OpenMP i procesy MPI (1 tam, gdzie nie dotyczą) |
 | `read_s` | Parsowanie historii i zapytań z tekstu CSV (w pamięci, bez dysku) |
-| `core_s` | Jedno wywołanie backendu dla wszystkich zapytań; zawiera jego własną walidację historii (stały koszt O(N), taki sam dla obu wersji) |
+| `core_s` | Jedno wywołanie backendu dla wszystkich zapytań, z jego walidacją O(N). MPI: dystrybucja, obliczenia i scalanie (bez `MPI_Init`). OpenCL: pakowanie, transfery, kernele i końcowy wybór (bez `setup_s`) |
 | `validate_s` | `validate_batch` osobno (już wliczone w `core_s`) |
 | `write_s` | Zapis wszystkich dopasowań jako CSV (w pamięci) |
-| `total_s` | `read_s + core_s + write_s` |
+| `total_s` | `read_s + core_s + write_s`, dla OpenCL także `+ setup_s` (rzeczywisty przebieg płaci ten koszt raz) |
+| `setup_s` | OpenCL: kontekst i kompilacja kerneli, raz na konfigurację (powtórzone w wierszach); poza rozgrzewką. Sterownik może buforować kompilację, więc kolejne konfiguracje bywają tańsze |
+| `pack_s`, `upload_s`, `kernel_s`, `download_s`, `select_s` | Części `core_s` z `OpenClStats` (puste poza OpenCL; nie sumują się do całego `core_s`) |
+| `query_tile`, `history_tile`, `work_group`, `device_bytes` | Użyte kafle, zadana grupa robocza (0 = wybór sterownika) i suma buforów na urządzeniu |
+| `queries_per_s` | `queries / core_s` |
+| `peak_memory_bytes` | Szczytowa pamięć rezydentna od startu procesu; w wierszach MPI suma po rangach |
+| `peak_memory_max_rank_bytes` | Największa wartość jednej rangi (poza MPI taka jak wyżej) |
 
-`S(p) = T_openmp(1) / T_openmp(p)` (ta sama metoda, jeden wątek jako baza);
-przyspieszenie względem referencji sekwencyjnej jest w osobnej kolumnie.
-Rozrzut to minimum–maksimum. Uruchomienie na jednym komputerze nie mówi nic
-o skalowalności klastra. Surowe wyniki są w `benchmarks/results/`.
+**Pamięć** to szczytowy zbiór roboczy (Windows) lub `VmHWM` (Linux). Jest
+monotoniczna dla całego procesu i obejmuje dane, tekst CSV, biblioteki i sterownik,
+a przy `--verify 1` także referencję. Porównywalny pomiar to osobne uruchomienie
+jednej konfiguracji z `--verify 0`; tylko z takich plików powstaje wykres pamięci:
+
+```powershell
+foreach ($h in 50000,100000,200000) { .\build\benchmark.exe --backends sequential --verify 0 --history $h --output mem_seq_$h.csv }
+```
+
+### `latency`
+
+Każde zapytanie jest osobnym wywołaniem (wsad 1), po `--warmup` zapytaniach
+rozgrzewki; `--samples` domyślnie 1000, minimum 100. Kolejność konfiguracji jest
+losowana dla każdego zapytania. Zakres `scope`:
+
+- `call` — ta sama funkcja backendu co w programie, z walidacją O(N) w każdym
+  wywołaniu; MPI rozsyła historię, a OpenCL wysyła ją na urządzenie za każdym razem
+  (bez `setup_s`). OpenMP dzieli zapytania, więc przy jednym zapytaniu nie przyspiesza.
+- `core` — samo `search_unchecked` (tylko sekwencyjna).
+
+Surowy CSV: `backend,threads,processes,scope,sample,query_id,latency_s`.
+`<output>.summary.csv`: `backend,threads,processes,scope,history,samples,median_s,`
+`p95_s,p99_s,min_s,max_s,percentile_method,setup_s,equal_to_reference`.
+Percentyl liczony metodą **nearest-rank**: próbka o randze `ceil(p/100*n)`;
+mediana to P50 tą samą metodą.
+
+### `quality`
+
+Dane z `generate_labeled_dataset` (opcje scenariusza jak w `generate_events`),
+wyniki z referencji (pozostałe wersje dają te same). Jeden wiersz na seed i
+każdy próg z `--thresholds` oraz każde `k` z `--k`, przy jednym `--window`:
+`seed,history,queries,window,mode,k,threshold,tp,retrieved,relevant,precision,`
+`recall,f1,macro_recall,queries_without_results,queries_without_relevant`.
+
+Liczby są mikrouśrednione po wszystkich zapytaniach, także z tła:
+`precision = tp/retrieved`, `recall = tp/relevant`. Gdy mianownik jest zerem,
+wartość jest nieokreślona i pole CSV jest puste (nie 0 ani 1). `f1` jest puste,
+gdy brak precision lub recall, a 0, gdy oba są zerami. `macro_recall` to średni
+recall zapytań mających trafne zdarzenia (puste, gdy takich nie ma).
+
+### Wykresy
+
+`plot_results.py --prefix P plik.csv ...` (tylko `matplotlib`) rozpoznaje pliki po
+nagłówku i rysuje: S(p), E(p) OpenMP i lokalnego MPI (baza T(1) tej samej wersji
+oraz sekwencyjna), porównanie median z min–max, kafle i podział czasu OpenCL,
+pamięć, medianę i P95 opóźnień oraz jakość. Pliki są łączone, więc podawaj tylko
+pomiary z jednego komputera i środowiska. Dla GPU nie liczy się efektywności.
+Starszy `plot_speedup.py plik.csv` (OpenMP, tabela i `_summary.csv`) nadal działa.
+Surowe wyniki są w `benchmarks/results/`; uruchomienie na jednym komputerze nie
+mówi nic o skalowalności klastra.
 
 ## Wybór implementacji wyszukiwania
 
@@ -217,7 +307,7 @@ ustaw `-DCORRELATION_ENABLE_MPI=OFF`.
 `total_seconds` obejmuje także inicjalizację i operacje CSV, a kończy się
 przed finalizacją MPI. Niektóre wersje `mpiexec` (zaobserwowano w Open MPI 5.0.10)
 mogą wkleić stderr w środek stdout, dlatego nie łącz `--timing 1` z zapisem
-lub porównywaniem CSV: uruchom program osobno dla czasu i osobno dla wyników. Program `benchmark` obsługuje wersje sekwencyjną i OpenMP.
+lub porównywaniem CSV: uruchom program osobno dla czasu i osobno dla wyników.
 
 ### Uruchamianie OpenCL
 
@@ -377,6 +467,7 @@ oznacza brak wierszy dla danego zapytania, przy zachowaniu nagłówka.
 | `openmp/` | Wersja OpenMP: zapytania rozdzielone między wątki, historia tylko do odczytu |
 | `mpi/` | Wersja MPI: podział historii między procesy, rozgłaszanie zapytań i scalanie wyników |
 | `opencl/` | Wersja OpenCL: kernele w `kernels.cl`, przetwarzanie kafelkami i wybór wyników na urządzeniu |
+| `benchmarks/` | Programy `benchmark`, `latency`, `quality`, biblioteka `metrics` i skrypty wykresów |
 | `apps/main.cpp` | Punkt wejścia programu `main.exe`: argumenty, wybór implementacji, odczyt danych i zapis wyników |
 | `apps/generate_events.cpp` | Punkt wejścia programu `generate_events.exe`: generowanie i zapis danych |
 | `apps/cli.hpp` | Wspólne parsowanie argumentów programów CLI |
