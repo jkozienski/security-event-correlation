@@ -33,9 +33,14 @@ Procesor ma 6 rdzeni. Wątki 7–12 dzielą z innymi te same jednostki obliczeni
 Zdarzenie z globalnej najlepszej k-tki musi być też w najlepszej k-tce swojego fragmentu.
 Wystarczy więc zebrać po k wyników z każdego procesu. W trybie progu zbieramy wszystkie.
 
-**Dlaczego MPI w trybie progu prawie nie przyspieszyło?**
-Historia jest uporządkowana według czasu, a okno obejmuje jej koniec. Ciągłe bloki dały
-prawie całą pracę ostatniemu procesowi. Po przetasowaniu historii S(6) wzrosło z 1,08 do 2,14.
+**Dlaczego MPI dzieli historię cyklicznie, a nie na bloki?**
+Historia jest uporządkowana według czasu, a okno obejmuje jej koniec. Ciągłe bloki dawały
+prawie całą pracę ostatniemu procesowi. Przyczynę potwierdziło przetasowanie historii.
+Po zmianie podziału i scalania S(6) wzrosło z 1,08 do 3,00.
+
+**Dlaczego MPI jest w tym teście wolniejsze od OpenMP (3,0× wobec 4,5×)?**
+Procesy nie mają wspólnej pamięci, więc historię i wszystkie dopasowania trzeba przesłać.
+W OpenMP wątki korzystają z tych samych danych.
 
 **Czy to był test klastra?**
 Nie. Wszystkie procesy działały na jednym komputerze, bez kosztów prawdziwej sieci.
@@ -74,7 +79,6 @@ Z 1000 osobnych zapytań, metodą nearest-rank: wartość na pozycji 950 po poso
 
 ## Co można by poprawić
 
-- Podział cykliczny historii w MPI.
 - Jednorazowa walidacja i wysłanie historii przy wielu kolejnych wywołaniach.
 - Połączenie preselekcji z OpenMP.
 - Szybszy odczyt CSV na Windowsie.

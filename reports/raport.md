@@ -7,9 +7,9 @@ Porównaliśmy wersję sekwencyjną z OpenMP, MPI i OpenCL na jednym komputerze.
 
 | Wersja (200 000 zdarzeń, 1000 zapytań, top-10) | Czas obliczeń [s] | Przyspieszenie |
 | --- | --- | --- |
-| Sekwencyjna (Windows / WSL) | 4,269 / 3,550 | 1 |
-| OpenMP, 12 wątków (Windows / WSL) | 0,564 / 0,516 | 7,6 / 6,9 |
-| MPI lokalne, 12 procesów (WSL) | 0,569 | 6,2 |
+| Sekwencyjna (Windows / WSL) | 4,269 / 3,900 | 1 |
+| OpenMP, 12 wątków (Windows / WSL) | 0,564 / 0,601 | 7,6 / 6,5 |
+| MPI lokalne, 12 procesów (WSL) | 0,596 | 6,5 |
 | OpenCL, GTX 1660 Ti, praca ciągła (Windows) | 0,150 | 28,5 |
 | OpenCL, GTX 1660 Ti, po bezczynności GPU (Windows) | 0,427 | 10,0 |
 
@@ -20,7 +20,9 @@ Porównaliśmy wersję sekwencyjną z OpenMP, MPI i OpenCL na jednym komputerze.
 - **Najtańsze przyspieszenie to lepszy algorytm:** indeks po czasie i dwóch polach
   przyspiesza jednowątkowe wyszukiwanie 17 razy bez utraty dopasowań (próg 0,8, okno 1 h).
 - **Równoległość nie zawsze pomaga:** pojedynczego zapytania nie przyspiesza żadna
-  wersja, a MPI przy krótkim oknie czasu prawie nic nie daje (sekcja 5.3).
+  wersja (sekcja 5.5).
+- **Podział danych decyduje o skalowaniu:** zmiana podziału historii i scalania w MPI
+  zwiększyła przyspieszenie na 6 procesach z 1,1 do 3,0 przy krótkim oknie (sekcja 5.3).
 
 ## 2. Zadanie i metoda
 
@@ -41,7 +43,7 @@ Remisy rozstrzyga czas (nowsze pierwsze), potem ID.
 | --- | --- | --- |
 | Sekwencyjna | Każde zapytanie z całą historią | Brak; punkt odniesienia |
 | OpenMP | Zapytania między wątki, `schedule(dynamic)` | Historia tylko do odczytu, każdy wątek pisze do własnego wyniku, bez blokad |
-| MPI | Historia między procesy w ciągłych blokach | Rozgłoszenie zapytań, rozesłanie bloków, scalenie wyników na randze 0 |
+| MPI | Historia między procesy cyklicznie (co p-te zdarzenie) | Rozgłoszenie zapytań, rozesłanie części historii, scalenie wyników na randze 0 |
 | OpenCL | Kafle zapytania × historia na GPU | Osobny kopiec na work-item i scalanie na GPU; w trybie progu wspólny bufor z licznikiem atomowym |
 
 Pełnej macierzy podobieństw nie przechowuje żadna wersja. Szczegóły techniczne są
@@ -80,7 +82,9 @@ w [CAPSULE.md](../CAPSULE.md).
   samego środowiska.
 - **MPI jest lokalne:** wszystkie procesy działały na jednym komputerze. To nie jest
   pomiar klastra.
-- Podczas pomiarów w tle działały zwykłe programy użytkownika.
+- Podczas pomiarów w tle działały zwykłe programy użytkownika. Po zmianie MPI powtórzyliśmy
+  wszystkie pomiary w WSL, a serię główną i opóźnienia drugi raz, bo miały duży rozrzut.
+  W WSL różnice rzędu 10% między wersjami mogą być przypadkowe.
 
 Wszystkie tabele z rozrzutem: [summary.md](../benchmarks/results/t14/summary.md).
 
@@ -90,11 +94,11 @@ Wszystkie tabele z rozrzutem: [summary.md](../benchmarks/results/t14/summary.md)
 
 | p | OpenMP Windows S / E | OpenMP WSL S / E | MPI WSL S / E |
 | --- | --- | --- | --- |
-| 2 | 2,04 / 1,02 | 1,76 / 0,88 | 1,82 / 0,91 |
-| 4 | 3,89 / 0,97 | 3,31 / 0,83 | 3,01 / 0,75 |
-| 6 | 5,42 / 0,90 | 4,44 / 0,74 | 4,08 / 0,68 |
-| 8 | 6,37 / 0,80 | 5,47 / 0,68 | 5,01 / 0,63 |
-| 12 | 7,57 / 0,63 | 6,88 / 0,57 | 6,24 / 0,52 |
+| 2 | 2,04 / 1,02 | 1,88 / 0,94 | 1,75 / 0,88 |
+| 4 | 3,89 / 0,97 | 3,38 / 0,85 | 3,32 / 0,83 |
+| 6 | 5,42 / 0,90 | 4,67 / 0,78 | 4,47 / 0,74 |
+| 8 | 6,37 / 0,80 | 5,45 / 0,68 | 5,33 / 0,67 |
+| 12 | 7,57 / 0,63 | 6,49 / 0,54 | 6,54 / 0,54 |
 
 S(p) to przyspieszenie względem wersji sekwencyjnej, E(p) = S(p)/p. Efektywność spada
 wyraźniej powyżej 6 wątków, bo procesor ma 6 fizycznych rdzeni, a kolejne wątki dzielą
@@ -120,25 +124,33 @@ ich zasoby. Wartość nieco powyżej 1 dla dwóch wątków mieści się w rozrzu
 ![Grupa robocza](../benchmarks/results/t14/plots/opencl_grupy.png)
 ![Podział czasu OpenCL](../benchmarks/results/t14/plots/opencl_czas.png)
 
-### 5.3. Kiedy MPI nie przyspiesza
+### 5.3. Podział historii w MPI
 
-W trybie progu z oknem 36 000 s sześć procesów dało przyspieszenie 1,01. Historia jest
-uporządkowana według czasu i dzielona na ciągłe bloki, więc prawie wszyscy kandydaci
-trafiają do ostatniego procesu. Sprawdziliśmy to, tasując wiersze historii. Wyniki
-wyszukiwania pozostały identyczne:
+Pierwsza wersja MPI dzieliła historię na ciągłe bloki. Historia jest uporządkowana według
+czasu, więc przy krótkim oknie prawie wszyscy kandydaci trafiali do ostatniego procesu.
+W trybie progu z oknem 36 000 s sześć procesów prawie nic nie dawało.
 
-| Kolejność historii | T(1) [s] | T(6) [s] | S(6) |
-| --- | --- | --- | --- |
-| Według czasu | 1,472 | 1,368 | 1,08 |
-| Przetasowana | 2,018 | 0,942 | 2,14 |
+Przyczynę potwierdziło przetasowanie wierszy historii: wyniki wyszukiwania pozostały
+identyczne, a skalowanie się poprawiło. Wprowadziliśmy więc dwie zmiany:
 
-Naturalnym ulepszeniem jest podział cykliczny (co p-te zdarzenie). Nie zaimplementowaliśmy
-go. W tym samym teście OpenMP z 6 wątkami osiąga 4,8×, bo dzieli zapytania.
+- **podział cykliczny:** każdy z p procesów dostaje co p-te zdarzenie,
+- **scalanie posortowanych list** na randze 0 zamiast sortowania wszystkiego od nowa.
+
+| Wersja | Kolejność historii | T(1) [s] | T(6) [s] | S(6) = T(1)/T(6) |
+| --- | --- | --- | --- | --- |
+| Ciągłe bloki | Według czasu | 1,472 | 1,368 | 1,08 |
+| Ciągłe bloki | Przetasowana | 2,018 | 0,942 | 2,14 |
+| Po zmianach | Według czasu | 1,422 | 0,473 | 3,00 |
+| Po zmianach | Przetasowana | 1,898 | 0,559 | 3,39 |
+
+W tym samym teście OpenMP z 6 wątkami osiąga 4,5×. MPI traci więcej, bo musi przesłać
+historię i wszystkie dopasowania. Gdy okno obejmuje całą historię, bloki były już równe
+i podział cykliczny nie ma na co wpłynąć.
 
 ### 5.4. Skala historii
 
 Czas rośnie w przybliżeniu proporcjonalnie do historii, a przyspieszenie CPU jest stabilne
-od 25 000 do 400 000 zdarzeń: OpenMP 6,2–7,2×, MPI z 6 procesami 3,7–4,0×. Wynik GPU
+od 25 000 do 400 000 zdarzeń: OpenMP 6,2–7,2×, MPI z 6 procesami 3,6–4,0×. Wynik GPU
 waha się między 7,9 a 13,6×, głównie przez zmiany taktowania opisane wyżej.
 
 ![Skala historii](../benchmarks/results/t14/plots/historia.png)
@@ -153,19 +165,22 @@ waha się między 7,9 a 13,6×, głównie przez zmiany taktowania opisane wyżej
 | Sekwencyjna, całe wywołanie (Windows) | 24,1 | 25,8 |
 | OpenMP, 12 wątków (Windows) | 24,4 | 26,0 |
 | OpenCL (Windows) | 66,7 | 69,6 |
-| Sekwencyjna, całe wywołanie (WSL) | 18,8 | 19,4 |
-| MPI, 6 procesów (WSL) | 23,4 | 28,6 |
+| Sekwencyjna, całe wywołanie (WSL) | 19,2 | 20,0 |
+| MPI, 6 procesów (WSL) | 27,8 | 34,5 |
 
 Większość czasu wywołania to walidacja całej historii. OpenMP dzieli zapytania, więc przy
 jednym nie ma czego dzielić. OpenCL i MPI za każdym razem przesyłają całą historię.
 Wersje równoległe opłacają się dopiero przy przetwarzaniu wielu zapytań naraz.
 
+Przed zmianą podziału historii MPI z 6 procesami miało tu medianę 23,4 ms, a po niej
+27,8 ms. Nie sprawdziliśmy, ile z tej różnicy to koszt nowego podziału, a ile rozrzut.
+
 ### 5.6. Pamięć
 
 | Historia | Sekwencyjna i OpenMP | MPI, 6 procesów (suma) | OpenCL |
 | --- | --- | --- | --- |
-| 100 000 | 65–67 MiB | 196 MiB | 177 MiB + 8 MiB na GPU |
-| 400 000 | 236–237 MiB | 412 MiB | 348 MiB + 28 MiB na GPU |
+| 100 000 | 65–67 MiB | 195 MiB | 177 MiB + 8 MiB na GPU |
+| 400 000 | 236–237 MiB | 411 MiB | 348 MiB + 28 MiB na GPU |
 
 To szczytowa pamięć procesu pomiarowego, razem z tekstem CSV. Pamięć rośnie liniowo
 z historią. OpenMP nie kopiuje historii, a MPI i OpenCL płacą stały koszt bibliotek oraz
@@ -223,15 +238,15 @@ Zysk zależy od okna: gdy obejmuje całą historię, sam indeks czasu nie pomaga
 - Dane są syntetyczne. Nie użyliśmy opcjonalnego zbioru CIC IDS2017.
 - Jeden komputer i jedna karta graficzna; MPI bez sieci.
 - OpenCL i MPI pochodzą z różnych środowisk, więc ich czasów nie należy porównywać wprost.
-- Powolnego odczytu CSV na Windowsie (3,3 s wobec 0,4 s w WSL) nie badaliśmy.
+- Powolnego odczytu CSV na Windowsie (3,3 s wobec ok. 0,5 s w WSL) nie badaliśmy.
 - Historia w OpenCL musi zmieścić się w pamięci karty.
 
 ## 9. Wnioski
 
 1. Przy wielu zapytaniach i niewielu cechach GPU jest najszybsze, a największą przewagę
    ma w pracy ciągłej. Przy 64 cechach wygrywa OpenMP z 12 wątkami. OpenMP daje ok. 7× przy znacznie mniejszym nakładzie pracy.
-2. Sposób podziału danych decyduje o skalowaniu: ciągłe bloki w MPI zawodzą przy krótkim
-   oknie czasu, a podział zapytań w OpenMP nie.
+2. Sposób podziału danych decyduje o skalowaniu: przy krótkim oknie czasu ciągłe
+   bloki w MPI prawie nie dawały przyspieszenia, a podział cykliczny ze scalaniem list daje 3,0×.
 3. Ograniczenie liczby porównań przyspiesza jeden wątek bardziej (17×) niż 12 wątków pełne
    przeszukiwanie (7,6×), i to bez strat, jeśli próg jest odpowiednio wysoki.
 4. Po przyspieszeniu obliczeń wąskim gardłem staje się wczytywanie danych.

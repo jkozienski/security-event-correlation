@@ -62,6 +62,7 @@ compare_with_reference("uneven split and more k than candidates" ${generated} --
   --weight-numeric 0.375 --weight-source 3)
 compare_with_reference("batch threshold across ranks" ${generated} --mode threshold --threshold 0.35
   --weight-device 0.25 --weight-operation 4 --window 200)
+compare_with_reference("short window at the end of an ordered history" ${generated} --mode threshold --threshold 0 --window 20)
 compare_with_reference("no candidate in window" ${generated} --window 0)
 
 set(no_features "id,timestamp,operation_id,device_id,account_id,source_id,destination_id\n")

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Load balance of the MPI backend: the history is split into contiguous blocks, so with a
-# time-ordered history and a short window only the last ranks have candidates. Shuffled
-# rows give the same results with an even split. Linux/WSL with Open MPI.
+# Load balance of the MPI backend with a short window and a time-ordered or shuffled
+# history. Both orders give the same results; with a good split they also scale alike.
+# results/t14/wsl/mpi_balance_blocks.csv holds the same test for the earlier split into
+# contiguous blocks. Linux/WSL with Open MPI.
 # Usage: benchmarks/mpi_balance.sh BUILD_DIR OUTPUT.csv
 set -euo pipefail
 build=$1 out=$2 work=$(mktemp -d)

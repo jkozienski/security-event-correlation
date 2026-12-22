@@ -64,16 +64,19 @@ void receive(T* data, std::size_t count, MPI_Datatype type, int peer, Tag tag, M
     transfer(data, count, [&](T* part, int size) { MPI_Recv(part, size, type, peer, tag, comm, MPI_STATUS_IGNORE); });
 }
 
+// Events first, first + step, first + 2 * step, ...
 struct Slice {
     std::size_t first;
     std::size_t count;
+    std::size_t step;
 };
 
+// Cyclic split: a history is usually ordered by time, so contiguous blocks would leave all
+// candidates of a short time window to one or two ranks.
 Slice history_slice(std::size_t count, int size, int rank) {
-    const auto shard_size = count / size;
-    const auto extra = count % size;
+    const auto step = static_cast<std::size_t>(size);
     const auto index = static_cast<std::size_t>(rank);
-    return {index * shard_size + std::min(index, extra), shard_size + (index < extra ? 1 : 0)};
+    return {index, count / step + (index < count % step ? 1 : 0), step};
 }
 
 // Event contains a vector, so transfer its scalar fields and feature values
@@ -91,7 +94,7 @@ struct PackedEvents {
     void pack(const std::vector<Event>& events, Slice slice, std::size_t dimension) {
         resize(slice.count, dimension);
         for (std::size_t i = 0; i < slice.count; ++i) {
-            const auto& event = events[slice.first + i];
+            const auto& event = events[slice.first + i * slice.step];
             const std::uint64_t header[] = {event.id, event.timestamp, event.operation_id,
                 event.device_id, event.account_id, event.source_id, event.destination_id};
             std::copy_n(header, field_count, fields.begin() + i * field_count);
@@ -131,8 +134,10 @@ LocalData distribute(const std::vector<Event>& history, const std::vector<Event>
     LocalData local;
     collective_phase(comm, rank, [&] {
         if (rank == root) {
-            local.history.assign(history.begin(), history.begin() + local_slice.count);
-            packed_queries.pack(queries, {0, query_count}, dimension);
+            local.history.reserve(local_slice.count);
+            for (std::size_t i = 0; i < local_slice.count; ++i)
+                local.history.push_back(history[local_slice.first + i * local_slice.step]);
+            packed_queries.pack(queries, {0, query_count, 1}, dimension);
         } else {
             packed_queries.resize(query_count, dimension);
         }
@@ -179,6 +184,20 @@ public:
     MPI_Datatype type;
 };
 
+// Merges consecutive sorted runs; bounds holds the start of every run and the total size.
+void merge_runs(std::vector<Match>& matches, std::vector<std::size_t> bounds) {
+    while (bounds.size() > 2) {
+        std::vector<std::size_t> merged{0};
+        for (std::size_t i = 0; i + 1 < bounds.size(); i += 2) {
+            const auto last = std::min(i + 2, bounds.size() - 1);
+            std::inplace_merge(matches.begin() + bounds[i], matches.begin() + bounds[i + 1],
+                               matches.begin() + bounds[last], better_match);
+            merged.push_back(bounds[last]);
+        }
+        bounds = std::move(merged);
+    }
+}
+
 Results gather(Results results, const SearchConfig& config, int rank, int size, MPI_Comm comm) {
     const auto queries = results.size();
     std::vector<std::uint64_t> counts;
@@ -218,12 +237,14 @@ Results gather(Results results, const SearchConfig& config, int rank, int size, 
     for (std::size_t q = 0; q < queries; ++q) {
         if (top_k) candidates.assign(results[q].begin(), results[q].end());
         auto& matches = top_k ? candidates : results[q];
+        std::vector<std::size_t> bounds{0, matches.size()};
         for (int peer = 1; peer < size; ++peer) {
             const auto count = counts[peer * queries + q];
             if (count == 0) continue;
             const auto offset = matches.size();
             matches.resize(offset + count);
             receive(matches.data() + offset, count, match_type.type, peer, Matches, comm);
+            bounds.push_back(matches.size());
         }
         if (top_k) {
             // A candidate outside its local top-k already has k better
@@ -231,7 +252,7 @@ Results gather(Results results, const SearchConfig& config, int rank, int size, 
             select_matches(matches, config);
             results[q].assign(matches.begin(), matches.end());
         } else {
-            std::sort(matches.begin(), matches.end(), better_match);
+            merge_runs(matches, std::move(bounds)); // every rank sends its matches sorted
         }
     }
     return results;
@@ -283,7 +304,7 @@ std::vector<std::vector<Match>> search_batch_mpi(
     Results results;
     if (history_count == 0 || query_count == 0 || (mode == SearchMode::TopK && k == 0)) {
         collective_phase(comm, rank, [&] {
-            if (rank == root) results.resize(query_count);
+            if (rank == root) results.resize(shape[1]); // C++17 lambdas cannot capture structured bindings
         });
         return results;
     }

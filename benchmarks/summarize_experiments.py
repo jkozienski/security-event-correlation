@@ -124,12 +124,16 @@ def growth(root, plots, column, patterns, xlabel, image):
 
 
 def balance(root):
-    groups = grouped(read(root / "wsl" / "mpi_balance.csv"), "history_order", "processes")
+    # mpi_balance_blocks.csv was measured before the change from contiguous blocks to a cyclic split.
+    groups = {}
+    for split, name in (("ciągłe bloki", "mpi_balance_blocks.csv"), ("cykliczny", "mpi_balance.csv")):
+        for key, rows in grouped(read(root / "wsl" / name), "history_order", "processes").items():
+            groups[(split, *key)] = rows
     names = {"sorted": "według czasu", "shuffled": "przetasowana"}
     table("Lokalne MPI: podział historii w trybie progu, okno 36000 s",
-          ["Kolejność historii", "Procesy", "core_s: mediana (min–max)", "S(p) = T(1)/T(p)"],
-          [[names[o], p, spread(d, "core_s"), f"{median(groups[(o, '1')], 'core_s') / median(d, 'core_s'):.2f}"]
-           for (o, p), d in groups.items()])
+          ["Podział", "Kolejność historii", "Procesy", "core_s: mediana (min–max)", "S(p) = T(1)/T(p)"],
+          [[s, names[o], p, spread(d, "core_s"), f"{median(groups[(s, o, '1')], 'core_s') / median(d, 'core_s'):.2f}"]
+           for (s, o, p), d in groups.items()])
 
 
 def opencl(root):

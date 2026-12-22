@@ -67,12 +67,15 @@ Dla `--backend mpi` program używa `MpiSession` do inicjalizacji i finalizacji
 MPI. Wszystkie rangi wywołują backend. Ranga 0 jako jedyna czyta CSV,
 udostępnia dane wejściowe i zapisuje wynik. Backend waliduje cały wsad na
 randze 0, rozgłasza zapytania i
-konfigurację, a historię dzieli na rozłączne, możliwie równe fragmenty. Pola
+konfigurację, a historię dzieli cyklicznie: przy `p` procesach ranga `r` dostaje
+zdarzenia `r`, `r+p`, `r+2p` itd. Historia jest zwykle uporządkowana według czasu,
+więc przy ciągłych blokach i krótkim oknie prawie wszyscy kandydaci trafialiby do
+ostatniej rangi. Pola
 zdarzeń i cechy są przesyłane jako wartości liczbowe MPI, a dopasowania mają
 typ MPI zachowujący pola `Match` i precyzję `double`. Każda ranga liczy wyniki na
 własnym fragmencie tym samym rdzeniem co referencja. Ranga 0 wybiera globalne
 `top-k` z lokalnych list po maksymalnie `k` dopasowań. W trybie `threshold`
-zbiera i sortuje wszystkie dopasowania. Przy jednej randze ten sam rdzeń
+zbiera wszystkie dopasowania i scala posortowane listy z poszczególnych rang. Przy jednej randze ten sam rdzeń
 przeszukuje całą historię lokalnie. Ranga 0 trzyma pełną wczytaną historię
 i wszystkie końcowe wyniki, co trzeba uwzględnić przy pomiarach pamięci.
 Podział historii, wyszukiwanie, scalanie i obsługa komunikacji są w
