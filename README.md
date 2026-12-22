@@ -160,8 +160,14 @@ trwa ok. 15 minut w każdym środowisku.
 bash benchmarks/run_experiments.sh build benchmarks/results/t14/windows "CPU, GPU, system"
 bash benchmarks/run_experiments.sh build-mpi benchmarks/results/t14/wsl "CPU, system"
 bash benchmarks/mpi_balance.sh build-mpi benchmarks/results/t14/wsl/mpi_balance.csv
+bash benchmarks/full_time.sh build benchmarks/results/t14/windows/full_time.csv
+bash benchmarks/full_time.sh build-mpi benchmarks/results/t14/wsl/full_time.csv
 bash benchmarks/plot_experiments.sh benchmarks/results/t14
 ```
+
+`full_time.sh` mierzy pełny czas: każde powtórzenie to osobne uruchomienie `main`
+z odczytem plików z dysku. `run_experiments.sh` używa `--parse-once 1`, więc jego
+`total_s` zawiera odczyt CSV zmierzony tylko raz na plik wyników.
 
 Ostatnie polecenie tworzy z surowych plików [tabele](benchmarks/results/t14/summary.md)
 i wykresy w `benchmarks/results/t14/plots/`.

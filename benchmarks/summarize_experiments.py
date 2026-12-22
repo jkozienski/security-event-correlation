@@ -91,8 +91,42 @@ def comparison(root, plots):
                 name = config_name(backend, t, p) + (", praca ciągła" if note else "")
                 body.append([label, name, spread(data, "core_s"), spread(data, "total_s"), f"{s:.2f}",
                              f"{s / workers:.2f}" if workers else "—", f"{median(data, 'queries_per_s'):.0f}"])
-        table(title, ["Środowisko", "Wersja", "core_s: mediana (min–max)", "total_s: mediana (min–max)",
+        table(title, ["Środowisko", "Wersja", "core_s: mediana (min–max)", "total_s z jednym pomiarem odczytu: mediana (min–max)",
                       "Przyspieszenie", "Efektywność", "Zapytania/s"], body)
+
+
+def scaling(root):
+    """S(p) and E(p) with T(1) of the same version, as opposed to the sequential base above."""
+    body = []
+    for env, label in ENVIRONMENTS.items():
+        for backend, column, pattern in (("openmp", "threads", "main.csv"), ("mpi", "processes", "main_mpi*.csv")):
+            groups = grouped([r for r in load(root / env, pattern) if r["backend"] == backend], column)
+            for (p,), data in groups.items():
+                s = median(groups[("1",)], "core_s") / median(data, "core_s")
+                body.append([label, config_name(backend, p, p), spread(data, "core_s"), f"{s:.2f}", f"{s / int(p):.2f}"])
+    table("Skalowanie: S(p) = T(1)/T(p), E(p) = S(p)/p", ["Środowisko", "Wersja", "core_s: mediana (min–max)", "S(p)", "E(p)"], body)
+
+
+def full_time(root):
+    names = dict(LABELS, preselection="preselekcja operacja+urządzenie, 1 wątek")
+    tasks = {"full": "Pełny czas: osobne uruchomienia programu z odczytem plików",
+             "labeled_3600": "Preselekcja i OpenMP na tych samych danych: próg 0,8, okno 3600 s",
+             "labeled_1000000000": "Preselekcja i OpenMP na tych samych danych: próg 0,8, okno obejmuje całą historię"}
+    for task, title in tasks.items():
+        body = []
+        for env, label in ENVIRONMENTS.items():
+            if not (root / env / "full_time.csv").exists():
+                continue
+            groups = grouped([r for r in read(root / env / "full_time.csv") if r["task"] == task], "version", "workers")
+            base = groups[("sequential", "1")]
+            for (version, n), data in groups.items():
+                name = config_name(version, n, n) if version in LABELS else names[version]
+                body.append([label, name, spread(data, "core_s"), f"{median(base, 'core_s') / median(data, 'core_s'):.2f}",
+                             spread(data, "total_s"), f"{median(base, 'total_s') / median(data, 'total_s'):.2f}"])
+        if not body:
+            continue
+        table(title, ["Środowisko", "Wersja", "Obliczenia [s]: mediana (min–max)", "Przyspieszenie obliczeń",
+                      "Cały program [s]: mediana (min–max)", "Przyspieszenie całości"], body)
 
 
 def growth(root, plots, column, patterns, xlabel, image):
@@ -237,6 +271,8 @@ def main():
     lines.extend(["# Wyniki eksperymentów (tabele)", "", "Plik tworzy `benchmarks/summarize_experiments.py`; nie edytuj go ręcznie.", ""])
     check(root)
     comparison(root, plots)
+    scaling(root)
+    full_time(root)
     growth(root, plots, "history", ["history_*.csv"], "Liczba zdarzeń w historii", "historia.png")
     growth(root, plots, "features", ["features_*.csv"], "Liczba cech", "cechy.png")
     balance(root)

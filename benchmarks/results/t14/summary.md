@@ -6,7 +6,7 @@ Pomiary porównane z referencją: 525, niezgodne: 0.
 
 ### Porównanie wersji, top-k
 
-| Środowisko | Wersja | core_s: mediana (min–max) | total_s: mediana (min–max) | Przyspieszenie | Efektywność | Zapytania/s |
+| Środowisko | Wersja | core_s: mediana (min–max) | total_s z jednym pomiarem odczytu: mediana (min–max) | Przyspieszenie | Efektywność | Zapytania/s |
 | --- | --- | --- | --- | --- | --- | --- |
 | Windows | sekwencyjna | 4.269 (4.217–4.349) | 7.657 (7.605–7.737) | 1.00 | — | 234 |
 | Windows | OpenMP, 1 wątk. | 4.211 (4.157–4.273) | 7.599 (7.545–7.661) | 1.01 | 1.01 | 237 |
@@ -33,7 +33,7 @@ Pomiary porównane z referencją: 525, niezgodne: 0.
 
 ### Tryb progu
 
-| Środowisko | Wersja | core_s: mediana (min–max) | total_s: mediana (min–max) | Przyspieszenie | Efektywność | Zapytania/s |
+| Środowisko | Wersja | core_s: mediana (min–max) | total_s z jednym pomiarem odczytu: mediana (min–max) | Przyspieszenie | Efektywność | Zapytania/s |
 | --- | --- | --- | --- | --- | --- | --- |
 | Windows | sekwencyjna | 1.377 (1.337–1.389) | 11.775 (11.724–11.804) | 1.00 | — | 726 |
 | Windows | OpenMP, 6 wątk. | 0.290 (0.289–0.304) | 10.715 (10.670–10.755) | 4.74 | 0.79 | 3444 |
@@ -43,6 +43,29 @@ Pomiary porównane z referencją: 525, niezgodne: 0.
 | WSL | OpenMP, 6 wątk. | 0.346 (0.321–0.352) | 2.651 (2.544–2.691) | 4.48 | 0.75 | 2894 |
 | WSL | OpenMP, 12 wątk. | 0.215 (0.207–0.241) | 2.573 (2.430–2.619) | 7.19 | 0.60 | 4645 |
 | WSL | MPI (lokalne), 6 proc. | 0.514 (0.472–0.562) | 2.888 (2.810–3.006) | 3.01 | 0.50 | 1946 |
+
+### Skalowanie: S(p) = T(1)/T(p), E(p) = S(p)/p
+
+| Środowisko | Wersja | core_s: mediana (min–max) | S(p) | E(p) |
+| --- | --- | --- | --- | --- |
+| Windows | OpenMP, 1 wątk. | 4.211 (4.157–4.273) | 1.00 | 1.00 |
+| Windows | OpenMP, 2 wątk. | 2.098 (2.073–2.174) | 2.01 | 1.00 |
+| Windows | OpenMP, 4 wątk. | 1.099 (1.071–1.198) | 3.83 | 0.96 |
+| Windows | OpenMP, 6 wątk. | 0.788 (0.773–0.799) | 5.35 | 0.89 |
+| Windows | OpenMP, 8 wątk. | 0.671 (0.666–0.675) | 6.28 | 0.78 |
+| Windows | OpenMP, 12 wątk. | 0.564 (0.558–0.592) | 7.47 | 0.62 |
+| WSL | OpenMP, 1 wątk. | 3.850 (3.756–4.049) | 1.00 | 1.00 |
+| WSL | OpenMP, 2 wątk. | 2.070 (1.971–2.104) | 1.86 | 0.93 |
+| WSL | OpenMP, 4 wątk. | 1.153 (1.082–1.373) | 3.34 | 0.83 |
+| WSL | OpenMP, 6 wątk. | 0.835 (0.813–1.063) | 4.61 | 0.77 |
+| WSL | OpenMP, 8 wątk. | 0.716 (0.665–0.770) | 5.38 | 0.67 |
+| WSL | OpenMP, 12 wątk. | 0.601 (0.586–0.692) | 6.41 | 0.53 |
+| WSL | MPI (lokalne), 1 proc. | 4.161 (3.882–4.620) | 1.00 | 1.00 |
+| WSL | MPI (lokalne), 2 proc. | 2.225 (2.208–2.438) | 1.87 | 0.94 |
+| WSL | MPI (lokalne), 4 proc. | 1.176 (1.106–1.237) | 3.54 | 0.88 |
+| WSL | MPI (lokalne), 6 proc. | 0.873 (0.857–0.925) | 4.77 | 0.79 |
+| WSL | MPI (lokalne), 8 proc. | 0.732 (0.695–0.770) | 5.68 | 0.71 |
+| WSL | MPI (lokalne), 12 proc. | 0.596 (0.580–0.624) | 6.98 | 0.58 |
 
 ### Liczba zdarzeń w historii
 
