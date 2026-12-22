@@ -4,7 +4,7 @@ Projekt C++17 zawiera wspólny moduł `common`, powtarzalny generator danych
 i pełny sekwencyjny algorytm referencyjny. OpenMP, MPI i OpenCL są
 opcjonalnymi backendami wykrywanymi podczas konfiguracji CMake.
 
-Dokumenty projektu: [CAPSULE.md](CAPSULE.md) opisuje zakres i decyzje techniczne,
+Wyniki i wnioski: [raport](reports/raport.md). Dokumenty projektu: [CAPSULE.md](CAPSULE.md) opisuje zakres i decyzje techniczne,
 [AGENTS.md](AGENTS.md) — zasady pracy, a [TASKS.md](TASKS.md) — zadania,
 właścicieli i statusy. Wymagania źródłowe znajdują się w
 [project_design.docx](project_design.docx).
