@@ -7,6 +7,11 @@ enum class Backend { Sequential, OpenMP, MPI, OpenCL };
 
 struct RunOptions {
     int threads = 0; // OpenMP: 0 = runtime default
+    // OpenCL: automatic values unless set (see OpenClOptions).
+    int opencl_device = -1;
+    std::size_t opencl_query_tile = 0;
+    std::size_t opencl_history_tile = 0;
+    std::size_t opencl_work_group = 0;
 };
 
 // One call answers a whole query set in input order. With MPI, every process in
