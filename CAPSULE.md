@@ -100,6 +100,14 @@ z referencją (sprawdzone na GTX 1660 Ti). `OpenClSearcher` zachowuje kontekst
 i skompilowane kernele między wywołaniami, a `OpenClStats` rozdziela czas na
 pakowanie, wysyłanie, kernele, odbiór i wybór wyników na CPU.
 
+Preselekcja (`preselection/`) jest dodatkiem do wersji sekwencyjnej, a nie piątym
+backendem. `CandidateIndex` porządkuje historię według czasu osobno dla każdej wartości
+wybranych pól. Zapytanie wybiera grupy ze swoimi wartościami i wyszukiwaniem binarnym
+ogranicza je do okna; zdarzenie obecne w kilku grupach jest liczone raz.
+`max_skipped_similarity` podaje najwyższe możliwe podobieństwo pominiętego zdarzenia:
+próg powyżej tej granicy gwarantuje brak strat. Utratę względem pełnej referencji liczy
+`compare_with_reference`, także zmiany rankingu w `top-k`.
+
 ## Uzgodniony kontrakt danych
 
 ```cpp

@@ -339,6 +339,34 @@ Kafle i grupa robocza zmieniają tylko czas, nigdy wyniki. `core_seconds` w `mai
 zawiera tu także utworzenie kontekstu i kompilację kerneli (ok. 0,1 s). Aby budować
 bez OpenCL, ustaw `-DCORRELATION_ENABLE_OPENCL=OFF`.
 
+## Preselekcja kandydatów
+
+Opcja `--preselect` (tylko z `--backend sequential`) najpierw tanio wybiera kandydatów
+z indeksu, a pełne podobieństwo liczy tylko dla nich. Domyślnie (`none`) działa pełna
+referencja.
+
+| Wartość | Kandydaci | Utrata dopasowań |
+| --- | --- | --- |
+| `time` | Wszystkie zdarzenia z okna czasu (wyszukiwanie binarne) | Nigdy |
+| `operation`, `operation+device`, ... | Zdarzenia z okna o tej samej wartości co najmniej jednego podanego pola | Możliwa |
+
+Nazwy pól: `operation`, `device`, `account`, `source`, `destination`.
+
+```powershell
+.\build\main.exe --preselect operation+device --history data\history.csv --queries data\queries.csv --mode threshold --threshold 0.8
+```
+
+Pominięte zdarzenie różni się od zapytania wszystkimi podanymi polami, więc jego
+podobieństwo nie przekracza (suma wag − wagi tych pól) / suma wag. Przy równych wagach
+i cechach liczbowych jest to 5/6 dla jednego pola i 4/6 dla dwóch. Jeśli próg jest
+wyższy od tej granicy, preselekcja na pewno niczego nie gubi. W `top-k` nie ma takiej
+gwarancji.
+
+Program `preselection_benchmark` mierzy na danych z etykietami czas budowy indeksu,
+czas zapytań, liczbę kandydatów, utratę dopasowań względem pełnej referencji i liczbę
+zapytań ze zmienionym rankingiem. Zapisuje też liczniki do precision/recall.
+Parametry wypisuje `--help`.
+
 ## Pola struktury Event
 
 Każdy `Event` opisuje pojedyncze zdarzenie, np. połączenie sieciowe wykonane
@@ -464,6 +492,7 @@ oznacza brak wierszy dla danego zapytania, przy zachowaniu nagłówka.
 | `generator/` | `generate_dataset`: historia i oddzielne zapytania; `generate_labeled_dataset`: serie, tło i etykiety |
 | `sequential/` | `search_sequential`: pełna referencja |
 | `search/` | Wspólny interfejs `BatchSearchFunction`, odczyt nazwy i wybór implementacji |
+| `preselection/` | Tani wybór kandydatów (indeks czasu i pól) oraz pomiar utraty dopasowań |
 | `openmp/` | Wersja OpenMP: zapytania rozdzielone między wątki, historia tylko do odczytu |
 | `mpi/` | Wersja MPI: podział historii między procesy, rozgłaszanie zapytań i scalanie wyników |
 | `opencl/` | Wersja OpenCL: kernele w `kernels.cl`, przetwarzanie kafelkami i wybór wyników na urządzeniu |
@@ -483,8 +512,8 @@ kandydatów (kopiec ograniczony), a nie wszystkich z okna czasu.
 `resolve_backend` zwraca funkcję dostępnej implementacji lub zgłasza błąd.
 `similarity` wymaga wcześniejszej walidacji zgodności wymiarów i wag;
 `search_sequential` wykonuje ją automatycznie. `select_matches` zakłada poprawne,
-skończone wyniki i zwalidowaną konfigurację. Opcjonalna selekcja kandydatów
-powinna stanowić osobny moduł; nie zmieniaj nią pełnej referencji.
+skończone wyniki i zwalidowaną konfigurację. Opcjonalna selekcja kandydatów jest
+osobnym modułem `preselection/` i nie zmienia pełnej referencji.
 
 Referencja przegląda całą historię bez założenia jej posortowania. Dla H zdarzeń,
 D cech i M kandydatów w oknie koszt filtrowania i punktowania zapytania wynosi

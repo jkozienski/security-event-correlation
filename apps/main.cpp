@@ -1,4 +1,5 @@
 #include "cli.hpp"
+#include "correlation/preselection.hpp"
 #include "correlation/search.hpp"
 #include "correlation/sequential.hpp"
 #ifdef CORRELATION_HAS_MPI
@@ -25,6 +26,7 @@ int main(int argc, char** argv) {
                          "  [--threads 0] (openmp: 0 = OpenMP default, e.g. OMP_NUM_THREADS)\n"
                          "  [--cl-device -1] (opencl: index from --list-opencl-devices, -1 = automatic)\n"
                          "  [--cl-query-tile 0] [--cl-history-tile 0] [--cl-work-group 0] (opencl: 0 = automatic)\n"
+                         "  [--preselect none] (sequential only: time, or keys such as operation+device; keys may lose matches)\n"
                          "  [--mode top-k|threshold] [--k 10] [--threshold 0.8] [--window 3600]\n"
                          "  [--weight-operation 1] [--weight-device 1] [--weight-account 1] [--weight-source 1] [--weight-destination 1] [--weight-numeric 1]\n"
                          "  [--timing 0|1] (1: print core and total time to stderr)\n"
@@ -45,7 +47,7 @@ int main(int argc, char** argv) {
 #endif
         }
         const auto args = cli::parse(argc, argv, {{"--history", "history.csv"}, {"--queries", "queries.csv"},
-            {"--backend", "sequential"}, {"--threads", "0"}, {"--timing", "0"},
+            {"--backend", "sequential"}, {"--preselect", "none"}, {"--threads", "0"}, {"--timing", "0"},
             {"--cl-device", "-1"}, {"--cl-query-tile", "0"}, {"--cl-history-tile", "0"}, {"--cl-work-group", "0"},
             {"--mode", "top-k"}, {"--k", "10"}, {"--threshold", "0.8"}, {"--window", "3600"},
             {"--weight-operation", "1"}, {"--weight-device", "1"}, {"--weight-account", "1"}, {"--weight-source", "1"}, {"--weight-destination", "1"}, {"--weight-numeric", "1"}});
@@ -54,6 +56,10 @@ int main(int argc, char** argv) {
         const auto total_start = Clock::now();
         const auto backend = correlation::parse_backend(args.at("--backend"));
         const auto search = correlation::resolve_backend(backend);
+        const bool preselect = args.at("--preselect") != "none";
+        const unsigned keys = preselect ? correlation::parse_preselection(args.at("--preselect")) : 0;
+        if (preselect && backend != correlation::Backend::Sequential)
+            throw std::invalid_argument("--preselect requires --backend sequential");
 #ifdef CORRELATION_HAS_MPI
         if (backend == correlation::Backend::MPI) {
             mpi.emplace(argc, argv);
@@ -101,7 +107,8 @@ int main(int argc, char** argv) {
         });
 
         const auto core_start = Clock::now();
-        const auto results = search(history, queries, c, options);
+        const auto results = preselect ? correlation::search_batch_preselected(history, queries, c, keys)
+                                       : search(history, queries, c, options);
         const auto core_end = Clock::now();
 
         on_root([&] {
@@ -115,7 +122,9 @@ int main(int argc, char** argv) {
             const auto seconds = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
             // One write per message: mpiexec may merge stderr with other output.
             std::ostringstream line;
-            line << "backend=" << args.at("--backend") << " threads_requested=" << options.threads;
+            line << "backend=" << args.at("--backend");
+            if (preselect) line << " preselect=" << args.at("--preselect");
+            line << " threads_requested=" << options.threads;
             if (backend == correlation::Backend::MPI) line << " processes=" << processes;
             line << " queries=" << queries.size() << " history=" << history.size()
                       << " core_seconds=" << seconds(core_start, core_end)
