@@ -7,6 +7,7 @@
 #endif
 #include <chrono>
 #include <fstream>
+#include <sstream>
 
 int main(int argc, char** argv) {
     int rank = 0;
@@ -91,15 +92,18 @@ int main(int argc, char** argv) {
         });
         if (rank == 0 && timing == "1") {
             const auto seconds = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
-            std::cerr << "backend=" << args.at("--backend") << " threads_requested=" << options.threads;
-            if (backend == correlation::Backend::MPI) std::cerr << " processes=" << processes;
-            std::cerr << " queries=" << queries.size() << " history=" << history.size()
+            // One write per message: mpiexec may merge stderr with other output.
+            std::ostringstream line;
+            line << "backend=" << args.at("--backend") << " threads_requested=" << options.threads;
+            if (backend == correlation::Backend::MPI) line << " processes=" << processes;
+            line << " queries=" << queries.size() << " history=" << history.size()
                       << " core_seconds=" << seconds(core_start, core_end)
                       << " total_seconds=" << seconds(total_start, Clock::now()) << '\n';
+            std::cerr << line.str();
         }
         return 0;
     } catch (const std::exception& e) {
-        if (rank == 0) std::cerr << "Error: " << e.what() << '\n';
+        if (rank == 0) std::cerr << "Error: " + std::string(e.what()) + '\n';
         return 1;
     }
 }
