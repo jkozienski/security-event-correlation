@@ -1,13 +1,16 @@
 file(MAKE_DIRECTORY "${WORK}")
 set(launcher "${MPIEXEC}" "${NUMPROC_FLAG}" "${PROCESSES}" ${PREFLAGS})
 
+# mpiexec may forward a rank's stderr into its own stdout (seen with Open MPI 5.0.10),
+# even in the middle of a CSV line. Compare CSV only from runs that print nothing to
+# stderr, and look for diagnostics in both streams together.
 function(compare_with_reference name)
   execute_process(COMMAND "${SEARCH}" --backend sequential ${ARGN}
     RESULT_VARIABLE code OUTPUT_VARIABLE expected ERROR_VARIABLE error TIMEOUT 20)
   if(NOT code STREQUAL "0")
     message(FATAL_ERROR "${name}: sequential reference failed (${code}): ${error}")
   endif()
-  execute_process(COMMAND ${launcher} "${SEARCH}" ${POSTFLAGS} --backend mpi --timing 1 ${ARGN}
+  execute_process(COMMAND ${launcher} "${SEARCH}" ${POSTFLAGS} --backend mpi ${ARGN}
     RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 20)
   if(NOT code STREQUAL "0")
     message(FATAL_ERROR "${name}: MPI failed (${code}): ${error}")
@@ -15,20 +18,28 @@ function(compare_with_reference name)
   if(NOT output STREQUAL expected)
     message(FATAL_ERROR "${name}: MPI CSV differs from the sequential reference")
   endif()
-  string(REGEX MATCHALL "backend=mpi [^\r\n]*processes=${PROCESSES} " timing "${error}")
+endfunction()
+
+function(expect_timing_from_one_rank)
+  execute_process(COMMAND ${launcher} "${SEARCH}" ${POSTFLAGS} --backend mpi --timing 1 ${ARGN}
+    RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 20)
+  if(NOT code STREQUAL "0")
+    message(FATAL_ERROR "timing: MPI failed (${code}): ${error}")
+  endif()
+  string(REGEX MATCHALL "backend=mpi [^\r\n]*processes=${PROCESSES} " timing "${output}\n${error}")
   list(LENGTH timing timing_count)
   if(NOT timing_count EQUAL 1)
-    message(FATAL_ERROR "${name}: expected timing from exactly one rank with ${PROCESSES} processes: ${error}")
+    message(FATAL_ERROR "Expected timing from exactly one rank with ${PROCESSES} processes: ${output}\n${error}")
   endif()
 endfunction()
 
 function(expect_mpi_error expected)
   execute_process(COMMAND ${launcher} "${SEARCH}" ${POSTFLAGS} --backend mpi ${ARGN}
     RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 20)
-  string(REGEX MATCHALL "Error: ${expected}" messages "${error}")
+  string(REGEX MATCHALL "Error: ${expected}" messages "${output}\n${error}")
   list(LENGTH messages message_count)
-  if(NOT code MATCHES "^[1-9][0-9]*$" OR NOT output STREQUAL "" OR NOT message_count EQUAL 1)
-    message(FATAL_ERROR "Expected one MPI error and no CSV for '${expected}' (${code}): ${error}")
+  if(NOT code MATCHES "^[1-9][0-9]*$" OR output MATCHES "query_id," OR NOT message_count EQUAL 1)
+    message(FATAL_ERROR "Expected one MPI error and no CSV for '${expected}' (${code}): ${output}\n${error}")
   endif()
 endfunction()
 
@@ -36,6 +47,7 @@ set(fixture --history "${FIXTURES}/history.csv" --queries "${FIXTURES}/queries.c
 compare_with_reference("window boundary and unordered history" ${fixture} --mode top-k --k 3)
 compare_with_reference("inclusive threshold and ignored k" ${fixture} --mode threshold --threshold 0.75 --k 0)
 compare_with_reference("empty top-k" ${fixture} --k 0)
+expect_timing_from_one_rank(${fixture} --mode top-k --k 3)
 
 set(history "${WORK}/history.csv")
 set(queries "${WORK}/queries.csv")

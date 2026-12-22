@@ -165,7 +165,9 @@ ustaw `-DCORRELATION_ENABLE_MPI=OFF`.
 `--timing 1` dla MPI wypisuje na stderr liczbę procesów i czasy z rangi 0.
 `core_seconds` obejmuje walidację wsadu, dystrybucję, obliczenia i scalanie.
 `total_seconds` obejmuje także inicjalizację i operacje CSV, a kończy się
-przed finalizacją MPI. Program `benchmark` obsługuje wersje sekwencyjną i OpenMP.
+przed finalizacją MPI. Niektóre wersje `mpiexec` (zaobserwowano w Open MPI 5.0.10)
+mogą wkleić stderr w środek stdout, dlatego nie łącz `--timing 1` z zapisem
+lub porównywaniem CSV: uruchom program osobno dla czasu i osobno dla wyników. Program `benchmark` obsługuje wersje sekwencyjną i OpenMP.
 
 ## Pola struktury Event
 
