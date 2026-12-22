@@ -5,13 +5,20 @@
 Program znajduje dla każdego nowego zdarzenia najbardziej podobne wcześniejsze zdarzenia.
 Porównaliśmy wersję sekwencyjną z OpenMP, MPI i OpenCL na jednym komputerze.
 
-| Wersja (200 000 zdarzeń, 1000 zapytań, top-10) | Czas obliczeń [s] | Przyspieszenie |
-| --- | --- | --- |
-| Sekwencyjna (Windows / WSL) | 4,269 / 3,900 | 1 |
-| OpenMP, 12 wątków (Windows / WSL) | 0,564 / 0,601 | 7,6 / 6,5 |
-| MPI lokalne, 12 procesów (WSL) | 0,596 | 6,5 |
-| OpenCL, GTX 1660 Ti, praca ciągła (Windows) | 0,150 | 28,5 |
-| OpenCL, GTX 1660 Ti, po bezczynności GPU (Windows) | 0,427 | 10,0 |
+Historia 200 000 zdarzeń, 1000 zapytań, top-10, okno obejmujące całą historię:
+
+| Środowisko | Wersja | Obliczenia [s]: mediana (min–max) | Zapytania/s | Przyspieszenie |
+| --- | --- | --- | --- | --- |
+| Windows | Sekwencyjna | 4,269 (4,217–4,349) | 234 | 1 |
+| Windows | OpenMP, 12 wątków | 0,564 (0,558–0,592) | 1774 | 7,6 |
+| Windows | OpenCL, praca ciągła | 0,150 (0,148–0,157) | 6678 | 28,5 |
+| Windows | OpenCL, po bezczynności GPU | 0,427 (0,317–0,438) | 2340 | 10,0 |
+| WSL | Sekwencyjna | 3,900 (3,807–4,425) | 256 | 1 |
+| WSL | OpenMP, 12 wątków | 0,601 (0,586–0,692) | 1665 | 6,5 |
+| WSL | MPI lokalne, 12 procesów | 0,596 (0,580–0,624) | 1677 | 6,5 |
+
+Przyspieszenie liczymy względem wersji sekwencyjnej z tego samego środowiska.
+Zapytania/s to przepustowość całego zestawu, a nie czas jednego zapytania (sekcja 5.6).
 
 - **Poprawność:** wszystkie 525 pomiarów porównanych z wersją sekwencyjną dało wyniki
   identyczne co do bitu.
@@ -20,7 +27,7 @@ Porównaliśmy wersję sekwencyjną z OpenMP, MPI i OpenCL na jednym komputerze.
 - **Najtańsze przyspieszenie to lepszy algorytm:** indeks po czasie i dwóch polach
   przyspiesza jednowątkowe wyszukiwanie 17 razy bez utraty dopasowań (próg 0,8, okno 1 h).
 - **Równoległość nie zawsze pomaga:** pojedynczego zapytania nie przyspiesza żadna
-  wersja (sekcja 5.5).
+  wersja (sekcja 5.6).
 - **Podział danych decyduje o skalowaniu:** zmiana podziału historii i scalania w MPI
   zwiększyła przyspieszenie na 6 procesach z 1,1 do 3,0 przy krótkim oknie (sekcja 5.3).
 
@@ -49,6 +56,21 @@ Remisy rozstrzyga czas (nowsze pierwsze), potem ID.
 Pełnej macierzy podobieństw nie przechowuje żadna wersja. Szczegóły techniczne są
 w [CAPSULE.md](../CAPSULE.md).
 
+**Udział bibliotek.** Podobieństwo, filtrowanie, podział pracy, scalanie wyników i kopiec
+top-k na GPU napisaliśmy sami. Na CPU sortowanie, scalanie posortowanych list i operacje na
+kopcu wykonują funkcje biblioteki standardowej C++ (`std::sort`, `std::inplace_merge`,
+`std::push_heap`, `std::pop_heap`). Wykresy rysuje matplotlib.
+
+### Podział pracy
+
+| Osoba | Zakres zadań |
+| --- | --- |
+| Osoba 1: Mateusz Kierepka | Model danych, generator z etykietami, wersja sekwencyjna, wspólne API, OpenMP, preselekcja |
+| Osoba 2: jkozienski | MPI, OpenCL, narzędzia pomiarowe, eksperymenty i wykresy |
+| Wspólnie | Raport i przygotowanie obrony |
+
+Tabela pokazuje odpowiedzialność za zadania według [TASKS.md](../TASKS.md).
+
 ## 3. Poprawność
 
 - Każdą wersję porównujemy z sekwencyjną: ID, kolejność, czasy i dokładne wartości
@@ -69,14 +91,21 @@ w [CAPSULE.md](../CAPSULE.md).
 | Karta graficzna | NVIDIA GeForce GTX 1660 Ti, sterownik 621.24 |
 | Windows 11 | MinGW GCC 16.2: sekwencyjna, OpenMP, OpenCL |
 | WSL2 Ubuntu | GCC 15.2, Open MPI 5.0.10: sekwencyjna, OpenMP, MPI |
+| Pamięć RAM | 16 GB (WSL2 widzi 15 GiB) |
+| Węzły | 1 komputer |
 | Budowanie | Release |
 | Dane | Generator, seed 1337, 4 cechy, o ile nie podano inaczej |
+| Strumienie losowe | Jeden `std::mt19937` na zbiór: historia i zapytania korzystają z kolejnych, nienakładających się liczb. Przy pomiarze jakości każdy z 5 zbiorów ma własny seed (1337–1341) |
 | Powtórzenia | Rozgrzewka i 7 pomiarów (5 przy skali historii, cech, pamięci i preselekcji); mediana i min–max |
 
 - **Czas obliczeń (`core_s`)** to jedno wywołanie dla wszystkich zapytań, z walidacją
   danych. W MPI zawiera komunikację, w OpenCL transfery. Nie zawiera uruchomienia MPI
   ani przygotowania GPU (0,13 s).
 - **Czas całkowity (`total_s`)** dodaje odczyt i zapis CSV w pamięci oraz przygotowanie GPU.
+  Odczyt CSV i przygotowanie GPU zmierzyliśmy raz na serię i doliczyliśmy do każdego
+  powtórzenia, więc rozrzut `total_s` ich nie obejmuje. Pomiar pełnego czasu z osobnym
+  uruchomieniem programu w każdym powtórzeniu (`benchmarks/full_time.sh`) nie jest
+  jeszcze wykonany.
 - **Dwa środowiska:** OpenCL nie działa na naszej karcie w WSL, a MPI zmierzyliśmy
   właśnie tam. Przyspieszenie liczymy więc zawsze względem wersji sekwencyjnej z tego
   samego środowiska.
@@ -94,15 +123,17 @@ Wszystkie tabele z rozrzutem: [summary.md](../benchmarks/results/t14/summary.md)
 
 | p | OpenMP Windows S / E | OpenMP WSL S / E | MPI WSL S / E |
 | --- | --- | --- | --- |
-| 2 | 2,04 / 1,02 | 1,88 / 0,94 | 1,75 / 0,88 |
-| 4 | 3,89 / 0,97 | 3,38 / 0,85 | 3,32 / 0,83 |
-| 6 | 5,42 / 0,90 | 4,67 / 0,78 | 4,47 / 0,74 |
-| 8 | 6,37 / 0,80 | 5,45 / 0,68 | 5,33 / 0,67 |
-| 12 | 7,57 / 0,63 | 6,49 / 0,54 | 6,54 / 0,54 |
+| 2 | 2,01 / 1,00 | 1,86 / 0,93 | 1,87 / 0,94 |
+| 4 | 3,83 / 0,96 | 3,34 / 0,83 | 3,54 / 0,88 |
+| 6 | 5,35 / 0,89 | 4,61 / 0,77 | 4,77 / 0,79 |
+| 8 | 6,28 / 0,78 | 5,38 / 0,67 | 5,68 / 0,71 |
+| 12 | 7,47 / 0,62 | 6,41 / 0,53 | 6,98 / 0,58 |
 
-S(p) to przyspieszenie względem wersji sekwencyjnej, E(p) = S(p)/p. Efektywność spada
+S(p) = T(1)/T(p) i E(p) = S(p)/p, gdzie T(1) to czas obliczeń tej samej wersji na jednym
+wątku lub procesie. W sekcji 1 punktem odniesienia jest wersja sekwencyjna, dlatego
+liczby nieco się różnią. Efektywność spada
 wyraźniej powyżej 6 wątków, bo procesor ma 6 fizycznych rdzeni, a kolejne wątki dzielą
-ich zasoby. Wartość nieco powyżej 1 dla dwóch wątków mieści się w rozrzucie pomiarów.
+ich zasoby.
 
 ![Skalowanie OpenMP](../benchmarks/results/t14/plots/windows_skalowanie_openmp.png)
 ![Skalowanie MPI](../benchmarks/results/t14/plots/wsl_skalowanie_mpi.png)
@@ -147,15 +178,41 @@ W tym samym teście OpenMP z 6 wątkami osiąga 4,5×. MPI traci więcej, bo mus
 historię i wszystkie dopasowania. Gdy okno obejmuje całą historię, bloki były już równe
 i podział cykliczny nie ma na co wpłynąć.
 
-### 5.4. Skala historii
+### 5.4. Tryb progu z wieloma wynikami
+
+Próg 0,8, okno 36 000 s, 200 000 zdarzeń i 1000 zapytań:
+
+| Środowisko | Wersja | Obliczenia [s]: mediana (min–max) | Zapytania/s | Przyspieszenie |
+| --- | --- | --- | --- | --- |
+| Windows | Sekwencyjna | 1,377 (1,337–1,389) | 726 | 1 |
+| Windows | OpenMP, 12 wątków | 0,209 (0,205–0,222) | 4795 | 6,6 |
+| Windows | OpenCL | 0,684 (0,633–0,724) | 1462 | 2,0 |
+| WSL | Sekwencyjna | 1,549 (1,436–1,607) | 646 | 1 |
+| WSL | OpenMP, 12 wątków | 0,215 (0,207–0,241) | 4645 | 7,2 |
+| WSL | MPI lokalne, 6 procesów | 0,514 (0,472–0,562) | 1946 | 3,0 |
+
+Tutaj GPU przegrywa z OpenMP ponad trzykrotnie. Wynik ma 4,4 mln dopasowań: ich
+uporządkowanie na CPU zajmuje 0,34 s, a kernele 0,29 s. Samo przesłanie wyników
+to tylko 0,015 s.
+
+### 5.5. Skala historii
 
 Czas rośnie w przybliżeniu proporcjonalnie do historii, a przyspieszenie CPU jest stabilne
 od 25 000 do 400 000 zdarzeń: OpenMP 6,2–7,2×, MPI z 6 procesami 3,6–4,0×. Wynik GPU
 waha się między 7,9 a 13,6×, głównie przez zmiany taktowania opisane wyżej.
 
+Przepustowość w zapytaniach na sekundę (500 zapytań, top-10):
+
+| Historia | Sekwencyjna (Windows) | OpenMP, 12 wątków (Windows) | OpenCL (Windows) | MPI, 6 procesów (WSL) |
+| --- | --- | --- | --- | --- |
+| 25 000 | 2471 | 15 620 | 31 629 | 8316 |
+| 50 000 | 1238 | 7640 | 16 814 | 4065 |
+| 100 000 | 576 | 3804 | 4522 | 2013 |
+| 400 000 | 111 | 801 | 1094 | 491 |
+
 ![Skala historii](../benchmarks/results/t14/plots/historia.png)
 
-### 5.5. Opóźnienie pojedynczego zapytania
+### 5.6. Opóźnienie pojedynczego zapytania
 
 1000 osobnych wywołań po jednym zapytaniu, historia 200 000 zdarzeń:
 
@@ -175,7 +232,7 @@ Wersje równoległe opłacają się dopiero przy przetwarzaniu wielu zapytań na
 Przed zmianą podziału historii MPI z 6 procesami miało tu medianę 23,4 ms, a po niej
 27,8 ms. Nie sprawdziliśmy, ile z tej różnicy to koszt nowego podziału, a ile rozrzut.
 
-### 5.6. Pamięć
+### 5.7. Pamięć
 
 | Historia | Sekwencyjna i OpenMP | MPI, 6 procesów (suma) | OpenCL |
 | --- | --- | --- | --- |
@@ -243,13 +300,14 @@ Zysk zależy od okna: gdy obejmuje całą historię, sam indeks czasu nie pomaga
 
 ## 9. Wnioski
 
-1. Przy wielu zapytaniach i niewielu cechach GPU jest najszybsze, a największą przewagę
-   ma w pracy ciągłej. Przy 64 cechach wygrywa OpenMP z 12 wątkami. OpenMP daje ok. 7× przy znacznie mniejszym nakładzie pracy.
+1. W trybie top-k z niewieloma cechami najszybsze jest GPU, zwłaszcza w pracy ciągłej.
+   W trybie progu z wieloma wynikami i przy 64 cechach wygrywa OpenMP z 12 wątkami.
 2. Sposób podziału danych decyduje o skalowaniu: przy krótkim oknie czasu ciągłe
    bloki w MPI prawie nie dawały przyspieszenia, a podział cykliczny ze scalaniem list daje 3,0×.
-3. Ograniczenie liczby porównań przyspiesza jeden wątek bardziej (17×) niż 12 wątków pełne
-   przeszukiwanie (7,6×), i to bez strat, jeśli próg jest odpowiednio wysoki.
-4. Po przyspieszeniu obliczeń wąskim gardłem staje się wczytywanie danych.
+3. Ograniczenie liczby porównań przyspiesza jednowątkowe wyszukiwanie 17× przy oknie 1 h
+   i progu 0,8, bez utraty dopasowań. Z OpenMP nie porównaliśmy go jeszcze na tych samych
+   danych.
+4. Na Windowsie po przyspieszeniu obliczeń najdłużej trwa wczytywanie danych.
 
 ## 10. Jak powtórzyć
 

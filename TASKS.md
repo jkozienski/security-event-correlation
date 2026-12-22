@@ -6,8 +6,8 @@ określa [CAPSULE.md](CAPSULE.md), a proces pracy [AGENTS.md](AGENTS.md).
 ## Właściciele i statusy
 
 Podział ról pochodzi z `project_design.docx`. Dokument nie zawiera nazwisk,
-dlatego zachowujemy oznaczenia `Osoba 1` i `Osoba 2`. Przypisanie ról do osób
-pozostaje do uzupełnienia przez zespół. Obie osoby powinny rozumieć całość.
+dlatego zachowujemy oznaczenia `Osoba 1` (Mateusz Kierepka) i `Osoba 2`
+(jkozienski). Obie osoby powinny rozumieć całość.
 Właściciel zadania odpowiada za doprowadzenie go do końca, niezależnie od tego,
 kto wcześniej pisał dany fragment kodu.
 
@@ -34,7 +34,7 @@ W kolumnie zależności `—` oznacza brak zależności.
 | T12 | Narzędzia pomiarowe i zapis surowych wyników | Osoba 2, przegląd: Osoba 1 | Gotowe | T07 | `benchmarks/benchmark.cpp` (`--backends` sequential/openmp/mpi/opencl, rozgrzewka, min. 5 pomiarów w kolejności przeplatanej, `core_s`/`total_s`/`setup_s`, zgodność z referencją, `.meta.txt`), `bench_common.hpp`, `plot_speedup.py` i `plot_results.py`; CTest `benchmark_smoke` (`tests/benchmark.cmake`). Sprawdzone: Windows 11, MinGW GCC 16.2 z OpenMP i OpenCL (CTest 7/7), WSL Ubuntu z OpenMP i Open MPI (CTest 8/8), budowanie bez OpenMP/MPI/OpenCL (CTest 5/5). Nie sprawdzono z MS-MPI. Surowe wyniki wcześniejszego pomiaru: `benchmarks/results/openmp_h200000_q2000.*`; pełne eksperymenty: T14 |
 | T13 | Precision/recall, przepustowość, P95 i pamięć | Osoba 2, dane: Osoba 1 | Gotowe | T06, T12 | `benchmarks/metrics.hpp/.cpp` (nearest-rank, precision/recall z jawnymi pustymi przypadkami, pamięć), `latency.cpp` (wiele pojedynczych zapytań), `quality.cpp` (etykiety), kolumny `queries_per_s` i `peak_memory_bytes`; `tests/metrics_tests.cpp` (`metrics_correctness`) i `benchmark_smoke`, w środowiskach jak w T12. Definicje w README. Uruchomiono tylko małe przykłady kontrolne; wyniki eksperymentów należą do T14 |
 | T14 | Eksperymenty porównawcze i wykresy | Osoba 2, przegląd: Osoba 1 | Gotowe | T08–T13 | `benchmarks/run_experiments.sh`, `mpi_balance.sh`, `plot_experiments.sh`, `summarize_experiments.py`. Surowe wyniki, tabele i wykresy: `benchmarks/results/t14/` (i5-10400F, GTX 1660 Ti; Windows: sekwencyjna, OpenMP, OpenCL; WSL: sekwencyjna, OpenMP, lokalne MPI). 525 pomiarów porównanych z referencją bitowo, 0 niezgodnych. Zakres: cztery wersje, skala historii, cech, wątków i procesów, kafle i grupa robocza, opóźnienia, pamięć, jakość, preselekcja. Po zmianie MPI na podział cykliczny pomiary w WSL powtórzono; stan przed zmianą: `wsl/mpi_balance_blocks.csv`. Do przeglądu przez Osobę 1 |
-| T15 | Raport końcowy i przygotowanie obrony | Obie osoby | Częściowo | T14 | Zrobione: [raport](reports/raport.md) (metoda, poprawność, sprzęt, wyniki, wykresy, ograniczenia, wnioski) i [materiał do obrony](reports/obrona.md), oparte na `benchmarks/results/t14/`. Pozostało: przegląd treści przez obie osoby i przygotowanie do ustnego wyjaśnienia całości |
+| T15 | Raport końcowy i przygotowanie obrony | Obie osoby | Częściowo | T14 | Zrobione: [raport](reports/raport.md) (metoda, poprawność, sprzęt, wyniki, wykresy, ograniczenia, wnioski) i [materiał do obrony](reports/obrona.md), oparte na `benchmarks/results/t14/`. Pozostało: pomiar pełnego czasu i porównanie preselekcji z OpenMP (`benchmarks/full_time.sh`, wymaga nieobciążonego komputera), przegląd treści przez obie osoby i przygotowanie do ustnego wyjaśnienia całości |
 
 Weryfikacja przy utworzeniu rejestru: `cmake --build build` zakończone poprawnie;
 `reference_correctness` i `cli_integration` przeszły, a `correlation_tests.exe`

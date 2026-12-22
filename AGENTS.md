@@ -24,15 +24,17 @@ i statusów.
 | `generator/` | Powtarzalne dane syntetyczne |
 | `sequential/` | Pełna wersja referencyjna |
 | `search/` | Wspólny interfejs i wybór implementacji |
+| `openmp/`, `mpi/`, `opencl/` | Wersje równoległe |
+| `preselection/` | Wstępny wybór kandydatów |
+| `benchmarks/` | Programy i skrypty pomiarowe, surowe wyniki w `benchmarks/results/` |
+| `reports/` | Raport i materiał do obrony |
 | `apps/main.cpp` | Punkt wejścia programu `main.exe` |
 | `apps/generate_events.cpp` | Punkt wejścia generatora `generate_events.exe` |
 | `tests/` | Testy C++ i CLI; małe dane referencyjne w `tests/fixtures/` |
 | `data/` | Wygenerowane dane robocze |
 | `build/` | Pliki tworzone przez CMake; nie edytuj ich ręcznie |
 
-Nowe moduły `openmp/`, `mpi/`, `opencl/`, `benchmarks/` i `reports/` dodawaj
-w miarę realizacji przypisanych zadań. To planowane katalogi, nie istniejące
-implementacje. Nagłówki publiczne umieszczaj w `include/correlation/`, a źródła
+Nagłówki publiczne umieszczaj w `include/correlation/`, a źródła
 w `src/` odpowiedniego modułu. Zachowaj C++17 i przestrzeń nazw `correlation`.
 
 ## Zasady implementacji
