@@ -5,6 +5,9 @@
 #include "correlation/mpi.hpp"
 #include <optional>
 #endif
+#ifdef CORRELATION_HAS_OPENCL
+#include "correlation/opencl.hpp"
+#endif
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -20,16 +23,30 @@ int main(int argc, char** argv) {
             std::cout << "main [--history history.csv] [--queries queries.csv]\n"
                          "  [--backend sequential|openmp|mpi|opencl] (default: sequential)\n"
                          "  [--threads 0] (openmp: 0 = OpenMP default, e.g. OMP_NUM_THREADS)\n"
+                         "  [--cl-device -1] (opencl: index from --list-opencl-devices, -1 = automatic)\n"
+                         "  [--cl-query-tile 0] [--cl-history-tile 0] [--cl-work-group 0] (opencl: 0 = automatic)\n"
                          "  [--mode top-k|threshold] [--k 10] [--threshold 0.8] [--window 3600]\n"
                          "  [--weight-operation 1] [--weight-device 1] [--weight-account 1] [--weight-source 1] [--weight-destination 1] [--weight-numeric 1]\n"
                          "  [--timing 0|1] (1: print core and total time to stderr)\n"
-                         "OpenMP and MPI require build support. OpenCL is planned.\n"
+                         "OpenMP, MPI and OpenCL require build support. OpenCL also needs a device with fp64.\n"
                          "MPI example: mpiexec -n 4 main --backend mpi [options]\n"
                          "Results: CSV on stdout, in query order. Query events are not added to history.\n";
             return 0;
         }
+        if (argc == 2 && std::string(argv[1]) == "--list-opencl-devices") {
+#ifdef CORRELATION_HAS_OPENCL
+            int index = 0;
+            for (const auto& d : correlation::opencl_devices())
+                std::cout << index++ << ": " << d.name << " | " << d.platform << " | " << d.version
+                          << " | gpu=" << (d.gpu ? "yes" : "no") << " fp64=" << (d.fp64 ? "yes" : "no") << '\n';
+            return 0;
+#else
+            throw std::runtime_error("This build has no OpenCL support");
+#endif
+        }
         const auto args = cli::parse(argc, argv, {{"--history", "history.csv"}, {"--queries", "queries.csv"},
             {"--backend", "sequential"}, {"--threads", "0"}, {"--timing", "0"},
+            {"--cl-device", "-1"}, {"--cl-query-tile", "0"}, {"--cl-history-tile", "0"}, {"--cl-work-group", "0"},
             {"--mode", "top-k"}, {"--k", "10"}, {"--threshold", "0.8"}, {"--window", "3600"},
             {"--weight-operation", "1"}, {"--weight-device", "1"}, {"--weight-account", "1"}, {"--weight-source", "1"}, {"--weight-destination", "1"}, {"--weight-numeric", "1"}});
 
@@ -66,6 +83,10 @@ int main(int argc, char** argv) {
         correlation::RunOptions options;
         options.threads = cli::number<int>(args.at("--threads"));
         if (options.threads < 0) throw std::invalid_argument("--threads must not be negative");
+        options.opencl_device = cli::number<int>(args.at("--cl-device"));
+        options.opencl_query_tile = cli::number<std::size_t>(args.at("--cl-query-tile"));
+        options.opencl_history_tile = cli::number<std::size_t>(args.at("--cl-history-tile"));
+        options.opencl_work_group = cli::number<std::size_t>(args.at("--cl-work-group"));
         const auto timing = args.at("--timing");
         if (timing != "0" && timing != "1") throw std::invalid_argument("--timing must be 0 or 1");
 

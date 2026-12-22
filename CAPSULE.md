@@ -37,7 +37,7 @@ main.exe -> argumenty -> CSV -> wybór implementacji -> wyniki CSV
                                 +-> sequential (działa)
                                 +-> openmp (działa, jeśli OpenMP znaleziony)
                                 +-> mpi (działa, jeśli MPI znaleziony)
-                                +-> opencl (planowany)
+                                +-> opencl (działa, jeśli jest OpenCL i urządzenie z fp64)
 ```
 
 `apps/main.cpp` jest punktem wejścia wyszukiwania; CMake tworzy `build\main.exe`.
@@ -83,6 +83,22 @@ oraz otrzymuje wyniki. CLI używa `MPI_COMM_WORLD`.
 CMake sprawdza możliwość kompilacji i linkowania wymaganych typów MPI.
 Nagłówek Microsoft MPI zgłasza wersję MPI 2.0 i udostępnia używane przez backend
 `MPI_UINT64_T` oraz `MPI_Type_create_resized`.
+
+Wersja OpenCL (`opencl/`) kopiuje zdarzenia do osobnych tablic pól (ID, czasy, kody,
+cechy) i wysyła je raz na wywołanie. Pary zapytanie–historia liczy kafelkami, bez
+macierzy wszystkich podobieństw. Każde zapytanie w kaflu obsługuje kilka work-itemów
+(`lanes`), z których każdy przegląda co `lanes`-te zdarzenie historii.
+W `top-k` każdy work-item ma własny kopiec `k` wyników zachowywany między kaflami
+historii, a osobny kernel scala kopce zapytania, więc na CPU wraca najwyżej `k`
+dopasowań. W `threshold` work-itemy dopisują trafienia do wspólnego bufora przez
+licznik atomowy. Licznik zlicza też trafienia, które się nie zmieściły; wtedy kafel
+jest dzielony na pół i liczony ponownie, więc nic nie ginie. Końcowe sortowanie
+i dopisanie ID wykonuje CPU. Historia musi zmieścić się w pamięci urządzenia; gdy się
+nie mieści, program zgłasza błąd. Kernele liczą w `double`, w tej samej kolejności co
+`similarity` i z `FP_CONTRACT OFF`, dzięki czemu wynik jest identyczny bitowo
+z referencją (sprawdzone na GTX 1660 Ti). `OpenClSearcher` zachowuje kontekst
+i skompilowane kernele między wywołaniami, a `OpenClStats` rozdziela czas na
+pakowanie, wysyłanie, kernele, odbiór i wybór wyników na CPU.
 
 ## Uzgodniony kontrakt danych
 
@@ -185,7 +201,7 @@ Nie pobrano ani nie włączono go do projektu.
 - Domyślny `generate_dataset` (osiem profili z szumem) nie ma etykiet i pozostaje
   bez zmian dla powtarzalności zapisanych pomiarów. Serie i tło z ground truth
   daje osobny scenariusz (patrz „Etykiety powiązań”).
-- Działają wersje sekwencyjna, OpenMP i MPI. OpenCL pozostaje do zrobienia.
+- Działają wersje sekwencyjna, OpenMP, MPI i OpenCL.
 - Jest podstawowy moduł pomiarów (`benchmarks/`) dla wersji sekwencyjnej i OpenMP.
   Nie ma jeszcze pomiarów P95, pamięci, jakości (precision/recall), MPI/OpenCL ani raportu.
 - DOCX mówi o zdarzeniach „wcześniejszych”; kod dopuszcza też równe czasy.

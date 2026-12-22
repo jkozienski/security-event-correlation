@@ -1,8 +1,8 @@
 # Event Correlation — korelacja podobnych zdarzeń bezpieczeństwa
 
 Projekt C++17 zawiera wspólny moduł `common`, powtarzalny generator danych
-i pełny sekwencyjny algorytm referencyjny. OpenMP i MPI są opcjonalnymi
-backendami wykrywanymi podczas konfiguracji CMake. OpenCL jest planowany.
+i pełny sekwencyjny algorytm referencyjny. OpenMP, MPI i OpenCL są
+opcjonalnymi backendami wykrywanymi podczas konfiguracji CMake.
 
 Dokumenty projektu: [CAPSULE.md](CAPSULE.md) opisuje zakres i decyzje techniczne,
 [AGENTS.md](AGENTS.md) — zasady pracy, a [TASKS.md](TASKS.md) — zadania,
@@ -164,7 +164,7 @@ tej nazwy, zgodnie z poleceniami powyżej.
 | `sequential` | Sekwencyjna | Dostępna, domyślna |
 | `openmp` | OpenMP | Dostępna, gdy CMake znalazł OpenMP (`--threads N`, 0 = domyślna liczba wątków) |
 | `mpi` | MPI | Dostępna, gdy CMake znalazł MPI |
-| `opencl` | OpenCL | Jeszcze niedostępna |
+| `opencl` | OpenCL | Dostępna, gdy CMake znalazł OpenCL, a w systemie jest urządzenie z obsługą fp64 |
 
 Pominięcie `--backend` oznacza `sequential`, więc wcześniejsze polecenia nadal
 działają. Wybór niedostępnej implementacji lub nieznanej nazwy kończy program
@@ -218,6 +218,36 @@ ustaw `-DCORRELATION_ENABLE_MPI=OFF`.
 przed finalizacją MPI. Niektóre wersje `mpiexec` (zaobserwowano w Open MPI 5.0.10)
 mogą wkleić stderr w środek stdout, dlatego nie łącz `--timing 1` z zapisem
 lub porównywaniem CSV: uruchom program osobno dla czasu i osobno dla wyników. Program `benchmark` obsługuje wersje sekwencyjną i OpenMP.
+
+### Uruchamianie OpenCL
+
+Potrzebne są nagłówki OpenCL, biblioteka ładująca (ICD) i sterownik urządzenia
+z obsługą fp64 (`double`). Na Windowsie bibliotekę `OpenCL.dll` instaluje sterownik
+karty graficznej, a MinGW linkuje z nią bezpośrednio. Nagłówki pobierz do katalogu
+obok projektu:
+
+```powershell
+git clone --depth 1 https://github.com/KhronosGroup/OpenCL-Headers ..\OpenCL-Headers
+cmake -S . -B build-opencl -G Ninja -DCMAKE_BUILD_TYPE=Release "-DOpenCL_INCLUDE_DIR=$((Resolve-Path ..\OpenCL-Headers).Path)" "-DOpenCL_LIBRARY=C:/Windows/System32/OpenCL.dll"
+cmake --build build-opencl
+ctest --test-dir build-opencl --output-on-failure
+.\build-opencl\main.exe --list-opencl-devices
+.\build-opencl\main.exe --backend opencl --history tests\fixtures\history.csv --queries tests\fixtures\queries.csv --mode top-k --k 3
+```
+
+W Ubuntu wystarczą pakiety `opencl-headers`, `ocl-icd-opencl-dev` i sterownik
+urządzenia (tego wariantu nie sprawdzono). WSL nie udostępnia OpenCL kart NVIDIA.
+
+| Opcja | Znaczenie (0 = wartość automatyczna) |
+| --- | --- |
+| `--cl-device` | Numer z `--list-opencl-devices`; `-1` = pierwsze GPU z fp64, a gdy go brak, inne urządzenie z fp64 |
+| `--cl-query-tile` | Liczba zapytań w kaflu (automatycznie 1024) |
+| `--cl-history-tile` | Liczba zdarzeń historii w kaflu (automatycznie 65536) |
+| `--cl-work-group` | Rozmiar grupy roboczej (automatycznie wybiera sterownik) |
+
+Kafle i grupa robocza zmieniają tylko czas, nigdy wyniki. `core_seconds` w `main`
+zawiera tu także utworzenie kontekstu i kompilację kerneli (ok. 0,1 s). Aby budować
+bez OpenCL, ustaw `-DCORRELATION_ENABLE_OPENCL=OFF`.
 
 ## Pola struktury Event
 
@@ -346,6 +376,7 @@ oznacza brak wierszy dla danego zapytania, przy zachowaniu nagłówka.
 | `search/` | Wspólny interfejs `BatchSearchFunction`, odczyt nazwy i wybór implementacji |
 | `openmp/` | Wersja OpenMP: zapytania rozdzielone między wątki, historia tylko do odczytu |
 | `mpi/` | Wersja MPI: podział historii między procesy, rozgłaszanie zapytań i scalanie wyników |
+| `opencl/` | Wersja OpenCL: kernele w `kernels.cl`, przetwarzanie kafelkami i wybór wyników na urządzeniu |
 | `apps/main.cpp` | Punkt wejścia programu `main.exe`: argumenty, wybór implementacji, odczyt danych i zapis wyników |
 | `apps/generate_events.cpp` | Punkt wejścia programu `generate_events.exe`: generowanie i zapis danych |
 | `apps/cli.hpp` | Wspólne parsowanie argumentów programów CLI |
@@ -399,12 +430,16 @@ Test `openmp_correctness` (gdy zbudowano OpenMP) porównuje wsad OpenMP z refere
 bit w bit: identyczne ID, kolejność, czasy i wartości podobieństwa dla obu trybów,
 kilku okien, wartości k, 0–64 wątków, pustych zbiorów i liczby zapytań mniejszej niż
 liczba wątków. Test CLI sprawdza ten sam wynik dla `--backend openmp`.
+Test `opencl_correctness` porównuje bit w bit wersję OpenCL z referencją dla różnych
+kafli, grup roboczych, wag, remisów, granic okna i progu oraz dla przepełnienia bufora
+dopasowań. Bez urządzenia z fp64 CTest oznacza go jako pominięty, nie zaliczony.
 Po lokalnej weryfikacji Release (GCC 13.2) oba zestawy przeszły;
 test C++ wykonał 2052 sprawdzenia. Nie jest to wynik benchmarku.
 
 Porządek wyników używa dokładnych porównań double, bez epsilon w komparatorze
 (potrzebny jest porządek przechodni). Testy wartości dopuszczają błąd absolutny
-1e-12. Przyszłe implementacje powinny zachować kolejność sumowania i precyzję
+1e-12. Implementacje powinny zachować kolejność sumowania i precyzję
 double; tolerancja walidacji nie zmienia definicji progu ani kolejności remisów.
-OpenCL będzie wymagał urządzenia obsługującego fp64 albo osobnej, jawnej decyzji
-o precyzji. Może korzystać z odpowiedniego CPU/iGPU/GPU innego producenta.
+OpenCL wymaga urządzenia obsługującego fp64. Kernele wyłączają łączenie mnożenia
+z dodawaniem (`FP_CONTRACT OFF`), bo inaczej GPU zaokrągla wynik inaczej niż CPU.
+Może korzystać z odpowiedniego CPU/iGPU/GPU innego producenta.

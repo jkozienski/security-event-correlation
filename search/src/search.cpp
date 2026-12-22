@@ -6,6 +6,9 @@
 #ifdef CORRELATION_HAS_MPI
 #include "correlation/mpi.hpp"
 #endif
+#ifdef CORRELATION_HAS_OPENCL
+#include "correlation/opencl.hpp"
+#endif
 #include <stdexcept>
 #include <string>
 
@@ -18,6 +21,9 @@ std::runtime_error unavailable(const char* backend, const char* reason) {
 #endif
 #ifdef CORRELATION_HAS_MPI
     available += ", mpi";
+#endif
+#ifdef CORRELATION_HAS_OPENCL
+    if (opencl_available()) available += ", opencl";
 #endif
     return std::runtime_error(std::string("Backend ") + backend + " is not available: " + reason
                               + ". Available backend: " + available + ".");
@@ -40,6 +46,18 @@ std::vector<std::vector<Match>> run_mpi(const std::vector<Event>& history,
                                        const std::vector<Event>& queries,
                                        const SearchConfig& config, const RunOptions&) {
     return search_batch_mpi(history, queries, config);
+}
+#endif
+#ifdef CORRELATION_HAS_OPENCL
+std::vector<std::vector<Match>> run_opencl(const std::vector<Event>& history,
+                                           const std::vector<Event>& queries,
+                                           const SearchConfig& config, const RunOptions& options) {
+    OpenClOptions cl;
+    cl.device = options.opencl_device;
+    cl.query_tile = options.opencl_query_tile;
+    cl.history_tile = options.opencl_history_tile;
+    cl.work_group = options.opencl_work_group;
+    return search_batch_opencl(history, queries, config, cl);
 }
 #endif
 }
@@ -70,7 +88,12 @@ BatchSearchFunction resolve_backend(Backend backend) {
         throw unavailable("mpi", "this build has no MPI support");
 #endif
     case Backend::OpenCL:
-        throw unavailable("opencl", "implementation not yet added");
+#ifdef CORRELATION_HAS_OPENCL
+        if (!opencl_available()) throw unavailable("opencl", "no device with fp64 support found");
+        return &run_opencl;
+#else
+        throw unavailable("opencl", "this build has no OpenCL support");
+#endif
     }
     throw std::invalid_argument("Invalid backend value");
 }
