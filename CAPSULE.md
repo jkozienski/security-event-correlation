@@ -210,8 +210,15 @@ Nie pobrano ani nie włączono go do projektu.
   bez zmian dla powtarzalności zapisanych pomiarów. Serie i tło z ground truth
   daje osobny scenariusz (patrz „Etykiety powiązań”).
 - Działają wersje sekwencyjna, OpenMP, MPI i OpenCL.
-- Jest podstawowy moduł pomiarów (`benchmarks/`) dla wersji sekwencyjnej i OpenMP.
-  Nie ma jeszcze pomiarów P95, pamięci, jakości (precision/recall), MPI/OpenCL ani raportu.
+- Narzędzia pomiarowe (`benchmarks/`) obejmują wszystkie cztery wersje
+  (`benchmark`), opóźnienia pojedynczych zapytań (`latency`, percentyl
+  nearest-rank) i precision/recall (`quality`). Eksperymenty i raport (T14, T15)
+  nie są jeszcze wykonane.
+- Zakresy czasu w `benchmark`: `core_s` to jedno wywołanie backendu dla całego
+  zbioru z jego walidacją; `total_s = read_s + core_s + write_s`, a dla OpenCL
+  także przygotowanie urządzenia (`setup_s`). `MPI_Init` nie jest wliczany.
+  Pamięć to szczyt od startu procesu (MPI: suma i maksimum rang). Definicje
+  kolumn i opcji są w README.
 - DOCX mówi o zdarzeniach „wcześniejszych”; kod dopuszcza też równe czasy.
   To jawna obecna decyzja. Nie przechodź na ścisłe `<` bez aktualizacji
   kontraktu i testów.

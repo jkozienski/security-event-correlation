@@ -108,10 +108,25 @@ add_executable(generate_events apps/generate_events.cpp)
 target_link_libraries(generate_events PRIVATE generator)
 add_executable(main apps/main.cpp)
 target_link_libraries(main PRIVATE search preselection)
-add_executable(benchmark benchmarks/benchmark.cpp)
-target_include_directories(benchmark PRIVATE apps)
-target_compile_definitions(benchmark PRIVATE BENCH_BUILD_TYPE="$<CONFIG>")
-target_link_libraries(benchmark PRIVATE generator search)
+add_library(metrics benchmarks/metrics.cpp)
+target_include_directories(metrics PUBLIC benchmarks)
+target_link_libraries(metrics PUBLIC common)
+if(WIN32)
+  target_link_libraries(metrics PRIVATE psapi)
+endif()
+foreach(program benchmark latency quality)
+  add_executable(${program} benchmarks/${program}.cpp)
+  target_include_directories(${program} PRIVATE apps)
+  target_compile_definitions(${program} PRIVATE BENCH_BUILD_TYPE="$<CONFIG>")
+  target_link_libraries(${program} PRIVATE generator search metrics)
+endforeach()
+foreach(target metrics benchmark latency quality)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /fp:precise)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+endforeach()
 add_executable(preselection_benchmark benchmarks/preselection.cpp)
 target_include_directories(preselection_benchmark PRIVATE apps)
 target_compile_definitions(preselection_benchmark PRIVATE BENCH_BUILD_TYPE="$<CONFIG>")
@@ -124,6 +139,24 @@ if(BUILD_TESTING)
   add_executable(labels_tests tests/labels_tests.cpp)
   target_link_libraries(labels_tests PRIVATE generator sequential)
   add_test(NAME labels_correctness COMMAND labels_tests)
+  add_executable(metrics_tests tests/metrics_tests.cpp)
+  target_link_libraries(metrics_tests PRIVATE metrics)
+  add_test(NAME metrics_correctness COMMAND metrics_tests)
+  add_test(NAME benchmark_smoke COMMAND ${CMAKE_COMMAND}
+    -DHAS_OPENMP=${CORRELATION_HAS_OPENMP}
+    -DHAS_MPI=${CORRELATION_HAS_MPI}
+    -DHAS_OPENCL=${CORRELATION_HAS_OPENCL}
+    "-DMPIEXEC=${MPIEXEC_EXECUTABLE}"
+    "-DNUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}"
+    "-DPREFLAGS=${MPIEXEC_PREFLAGS}"
+    "-DPOSTFLAGS=${MPIEXEC_POSTFLAGS}"
+    -DSEARCH=$<TARGET_FILE:main>
+    -DBENCHMARK=$<TARGET_FILE:benchmark>
+    -DLATENCY=$<TARGET_FILE:latency>
+    -DQUALITY=$<TARGET_FILE:quality>
+    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/benchmark-test
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark.cmake)
+  set_tests_properties(benchmark_smoke PROPERTIES TIMEOUT 300)
   add_executable(preselection_tests tests/preselection_tests.cpp)
   target_link_libraries(preselection_tests PRIVATE generator preselection)
   add_test(NAME preselection_correctness COMMAND preselection_tests)

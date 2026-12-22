@@ -59,7 +59,7 @@ void matches_definition() {
                 SearchConfig c;
                 c.window_seconds = window; c.mode = mode; c.k = k; c.threshold = 0.6;
                 const auto reference = search_batch_sequential(data.history, data.queries, c);
-                for (unsigned keys = 0; keys < 32; keys += (keys == 3 ? 4 : 1)) {
+                for (unsigned keys = 0; keys < 32; ++keys) {
                     std::size_t candidates = 0;
                     PreselectionStats stats;
                     const auto result = search_batch_preselected(data.history, data.queries, c, keys, &stats);
