@@ -1,0 +1,5 @@
+backend,threads,processes,scope,history,samples,median_s,p95_s,p99_s,min_s,max_s,percentile_method,setup_s,equal_to_reference
+sequential,1,1,call,200000,1000,0.0240863,0.0257924,0.026504,0.0228491,0.0326301,nearest-rank,0,1
+sequential,1,1,core,200000,1000,0.0049302,0.0051017,0.0055548,0.0047194,0.007672,nearest-rank,0,1
+openmp,12,1,call,200000,1000,0.0243899,0.0260374,0.0274272,0.0229859,0.0289107,nearest-rank,0,1
+opencl,1,1,call,200000,1000,0.0666753,0.0696459,0.0708563,0.0607713,0.073195,nearest-rank,0.1328054,1

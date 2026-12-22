@@ -1,0 +1,2 @@
+backend,threads,processes,scope,history,samples,median_s,p95_s,p99_s,min_s,max_s,percentile_method,setup_s,equal_to_reference
+mpi,1,6,call,200000,1000,0.0234337,0.028631,0.0302795,0.0225157,0.030887,nearest-rank,0,1
