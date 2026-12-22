@@ -69,6 +69,56 @@ Generator wymaga istniejących katalogów docelowych; pliki historii i zapytań
 muszą być różne. Domyślne ścieżki obu programów to `history.csv` i `queries.csv`
 w bieżącym katalogu. W przykładzie powyżej ścieżki do `data/` podano jawnie.
 
+## Dane z etykietami serii
+
+`generate_events --labels PLIK` włącza osobny scenariusz: serie powiązanych
+zdarzeń ukryte w tle. Bez `--labels` wyjście generatora jest takie jak dotąd.
+
+```cmd
+build\generate_events.exe --history data\history.csv --queries data\queries.csv --labels data\labels.csv --count 20000 --query-count 200
+```
+
+| Opcja (wymaga `--labels`) | Domyślnie | Znaczenie |
+| --- | --- | --- |
+| `--series` | 20 | Liczba serii |
+| `--series-length` | 20 | Liczba zdarzeń w każdej serii |
+| `--series-duration` | 600 | Maksymalny odstęp w sekundach między zdarzeniami serii |
+| `--related-queries` | 0.5 | Udział zapytań pochodzących z serii (zaokrąglony do całych zapytań) |
+| `--field-change` | 0.15 | Prawdopodobieństwo zmiany każdego pola kategorycznego na inną wartość |
+| `--feature-noise` | 0.1 | Maksymalne odchylenie cechy od środka profilu |
+
+Scenariusz to jedna oś czasu z `count + query-count` zdarzeniami (ID i czasy
+rosną razem). Każda seria ma własne urządzenie, konto, źródło, cel, środek cech
+i cztery etapy operacji. Tło pochodzi z 256 powracających profili korzystających
+z tych samych pul wartości; około 5% tła to rutynowa praca tego samego
+użytkownika i hosta co w serii (inny cel i przesunięte cechy) — trudne przypadki
+negatywne. `--field-change` i `--feature-noise` dotyczą serii i tła. Zapytania są
+wybierane z tej samej osi czasu, więc historia zawiera też zdarzenia późniejsze
+niż zapytanie (odfiltruje je okno czasu). Zapytanie z serii w miarę możliwości
+nie jest jej pierwszym zdarzeniem.
+
+Plik etykiet ma nagłówek `event_id,series_id` i wiersz dla każdego zdarzenia
+historii i każdego zapytania; `0` oznacza tło, serie mają numery od 1:
+
+```csv
+event_id,series_id
+1,0
+2,0
+3,7
+```
+
+Etykiety nie trafiają do CSV zdarzeń. Trafne dla zapytania są zdarzenia historii
+z tej samej niezerowej serii, które spełniają okno czasu (`e.id != q.id`, nie
+później niż zapytanie, w oknie); zapytanie z tła nie ma trafnych zdarzeń.
+W C++ służą do tego `generate_labeled_dataset`, `relevant_events`,
+`write_labels_csv` i `read_labels_csv` z `correlation/generator.hpp`.
+
+Konfiguracja, której nie da się zrealizować (udziały poza `[0,1]`, serie
+niemieszczące się na osi czasu, niemożliwy udział zapytań), kończy się błędem.
+Przy małym `--count` trzeba zmniejszyć `--series` lub `--series-length`;
+przy bardzo gęstym upakowaniu (krótkie `--series-duration`, dużo serii) wolne
+miejsca mogą być zbyt rozproszone i generator też zgłosi błąd.
+
 ## Pomiary wydajności (sekwencyjna i OpenMP)
 
 Program `benchmark` (`benchmarks/benchmark.cpp`) generuje dane (`--seed`, domyślnie
@@ -291,7 +341,7 @@ oznacza brak wierszy dla danego zapytania, przy zachowaniu nagłówka.
 | `common/include/correlation/common.hpp` | Model zdarzenia, konfiguracja, wynik i wspólne funkcje |
 | `common/src/common.cpp` | Walidacja, normalizacja, miara, okno i selekcja wyników |
 | `common/src/csv.cpp` | Ścisły odczyt/zapis CSV, pełna precyzja double |
-| `generator/` | `generate_dataset`: historia i oddzielne zapytania |
+| `generator/` | `generate_dataset`: historia i oddzielne zapytania; `generate_labeled_dataset`: serie, tło i etykiety |
 | `sequential/` | `search_sequential`: pełna referencja |
 | `search/` | Wspólny interfejs `BatchSearchFunction`, odczyt nazwy i wybór implementacji |
 | `openmp/` | Wersja OpenMP: zapytania rozdzielone między wątki, historia tylko do odczytu |
@@ -330,7 +380,8 @@ Domyślnie powstaje 1000 zdarzeń historii i 10 zapytań, każde z 4 cechami;
 czas początkowy to `1700000000`, a krok to 1 sekunda. Domyślny seed zarówno CLI
 (`generate_events`), jak i `GeneratorConfig::seed` w API C++ wynosi 1337.
 Te same parametry i seed dają te same dane. Generator tworzy dane syntetyczne,
-bez etykiet ground truth; nie służą jeszcze do pomiaru precision/recall.
+bez etykiet ground truth; do precision/recall służy scenariusz z seriami
+(sekcja „Dane z etykietami serii”).
 Przy długiej historii domyślne okno celowo obejmie tylko jej końcówkę;
 do porównywania całej historii zwiększ `--window`.
 

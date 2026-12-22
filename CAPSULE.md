@@ -116,6 +116,17 @@ struct Event {
 - CLI przyjmuje już znormalizowane dane. `normalize_features` używa jawnych,
   wspólnych zakresów `(x-min)/(max-min)`; dla stałej cechy zwraca 0.
 
+## Etykiety powiązań
+
+- `generate_labeled_dataset` (CLI: `--labels`) tworzy jedną oś czasu z seriami
+  powiązanych zdarzeń i tłem; z niej wybiera zapytania, reszta to historia.
+- Etykiety wynikają wyłącznie ze scenariusza, nigdy z miary podobieństwa ani progu.
+- Ground truth jest osobnym CSV `event_id,series_id` (wszystkie zdarzenia historii
+  i zapytania, `0` = tło, serie od 1). CSV zdarzeń i wyszukiwanie go nie widzą.
+- Trafne dla zapytania (`relevant_events`): zdarzenia historii o tym samym
+  niezerowym `series_id`, które spełniają okno czasu i wykluczenie własnego ID.
+  Zapytanie z tła ma pusty zbiór trafnych.
+
 ## Uzgodniona matematyka i wyniki
 
 Kandydat musi spełniać `e.id != q.id`, `e.timestamp <= q.timestamp` oraz
@@ -171,8 +182,9 @@ Nie pobrano ani nie włączono go do projektu.
 
 ## Różnice między planem a obecną implementacją
 
-- Generator ma osiem powracających profili z szumem, ale nie zapisuje etykiet
-  serii i nie wydziela jawnego tła. Same profile nie są ground truth.
+- Domyślny `generate_dataset` (osiem profili z szumem) nie ma etykiet i pozostaje
+  bez zmian dla powtarzalności zapisanych pomiarów. Serie i tło z ground truth
+  daje osobny scenariusz (patrz „Etykiety powiązań”).
 - Działają wersje sekwencyjna, OpenMP i MPI. OpenCL pozostaje do zrobienia.
 - Jest podstawowy moduł pomiarów (`benchmarks/`) dla wersji sekwencyjnej i OpenMP.
   Nie ma jeszcze pomiarów P95, pamięci, jakości (precision/recall), MPI/OpenCL ani raportu.
