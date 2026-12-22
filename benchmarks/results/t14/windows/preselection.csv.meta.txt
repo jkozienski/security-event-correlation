@@ -1,0 +1,16 @@
+compiler=16.2.0
+build_type=Release
+threads=1
+series_length=20
+series_duration_seconds=600
+related_query_ratio=0.5
+field_change_probability=0.15
+feature_noise=0.1
+repeats=5
+warmup=1
+weights=all 1
+note=Intel Core i5-10400F (6 cores/12 threads), GeForce GTX 1660 Ti (driver 621.24), Windows 11
+# index_s = index construction with validation (full: validation only); query_s = whole query set.
+# lost_matches = matches of the full reference missing after preselection.
+# changed_queries = queries whose result list or ranking differs from the reference.
+# relevant = labelled events of the query's series inside the window.

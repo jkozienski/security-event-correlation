@@ -150,6 +150,22 @@ mpiexec -n 4 ./build-mpi/latency --backends mpi --samples 1000 --output latency_
 python3 benchmarks/plot_results.py --prefix wykresy mpi_1.csv mpi_2.csv mpi_4.csv mpi_6.csv latency_mpi.csv
 ```
 
+### Powtórzenie eksperymentów z raportu
+
+Zamknij inne programy. Skrypt pomija wersje, których nie ma w danym buildzie; na
+Windowsie uruchom go w Git Bash (OpenCL), a w Linuksie lub WSL z Open MPI. Cały zestaw
+trwa ok. 15 minut w każdym środowisku.
+
+```sh
+bash benchmarks/run_experiments.sh build benchmarks/results/t14/windows "CPU, GPU, system"
+bash benchmarks/run_experiments.sh build-mpi benchmarks/results/t14/wsl "CPU, system"
+bash benchmarks/mpi_balance.sh build-mpi benchmarks/results/t14/wsl/mpi_balance.csv
+bash benchmarks/plot_experiments.sh benchmarks/results/t14
+```
+
+Ostatnie polecenie tworzy z surowych plików [tabele](benchmarks/results/t14/summary.md)
+i wykresy w `benchmarks/results/t14/plots/`.
+
 ### Zasady `benchmark`
 
 Opcje `--history`, `--queries`, `--features`, `--seed` (1337), `--mode`, `--k`,
@@ -162,6 +178,10 @@ Dodatkowo:
   Domyślnie `1`: każdy wynik jest porównywany z referencją co do bitu.
 - `--cl-query-tile`, `--cl-history-tile`, `--cl-work-group` przyjmują listy po
   przecinku; każda kombinacja to osobna konfiguracja (0 = automatycznie).
+- `--parse-once 1` — CSV jest parsowany raz, a `read_s` powtarza ten jeden pomiar.
+  Domyślnie (`0`) parsowanie poprzedza każdy pomiar. Przerwa na CPU pozwala GPU
+  obniżyć taktowanie, co wydłuża następny pomiar OpenCL; do pracy ciągłej GPU
+  użyj tej opcji z samym `--backends opencl`.
 - Kolejność jest przeplatana (pętla po powtórzeniach na zewnątrz).
 
 MPI: dane generuje, mierzy i zapisuje tylko ranga 0; referencję liczy też tylko

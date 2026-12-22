@@ -17,22 +17,36 @@ struct Row {
     bench::GpuStats gpu;
 };
 
+correlation::Dataset parse(const std::string& history_csv, const std::string& queries_csv, double& elapsed) {
+    std::istringstream history_in(history_csv), queries_in(queries_csv);
+    const auto start = Clock::now();
+    correlation::Dataset data;
+    data.history = correlation::read_events_csv(history_in);
+    data.queries = correlation::read_events_csv(queries_in);
+    elapsed = seconds(start, Clock::now());
+    return data;
+}
+
 // One measurement on rank 0. Timed parts (same process, in-memory streams, so the numbers do
 // not depend on disk speed):
-//   read_s     - parsing history and queries from CSV text
+//   read_s     - parsing history and queries from CSV text (with --parse-once: measured once)
 //   validate_s - validate_batch alone (constant O(N) cost, also run inside the core call)
 //   core_s     - one backend call over the whole query set (includes its own validation)
 //   write_s    - writing all matches as CSV
-Row measure(const bench::Engine& engine, bench::Cluster& cluster, const std::string& history_csv,
-            const std::string& queries_csv, const correlation::SearchConfig& config, const Results* reference) {
+struct Input {
+    std::string history_csv, queries_csv;
+    correlation::Dataset parsed; // --parse-once: used instead of parsing in every measurement
+    double parse_s = -1;
+};
+Row measure(const bench::Engine& engine, bench::Cluster& cluster, const Input& input,
+            const correlation::SearchConfig& config, const Results* reference) {
     Row row;
-    std::istringstream history_in(history_csv), queries_in(queries_csv);
-    const auto t0 = Clock::now();
-    const auto history = correlation::read_events_csv(history_in);
-    const auto queries = correlation::read_events_csv(queries_in);
+    correlation::Dataset local;
+    if (input.parse_s < 0) local = parse(input.history_csv, input.queries_csv, row.read_s);
+    else row.read_s = input.parse_s;
+    const auto& history = input.parse_s < 0 ? local.history : input.parsed.history;
+    const auto& queries = input.parse_s < 0 ? local.queries : input.parsed.queries;
     const auto t1 = Clock::now();
-    row.read_s = seconds(t0, t1);
-
     correlation::validate_batch(history, queries, config);
     row.validate_s = seconds(t1, Clock::now());
 
@@ -73,6 +87,7 @@ int main(int argc, char** argv) {
                          "  [--backends sequential,openmp,mpi,opencl] (default: sequential and openmp if built)\n"
                          "  [--threads 1,2,4,8] (OpenMP thread counts) [--repeats 7] [--warmup 1]\n"
                          "  [--verify 1] (0: no reference, to measure the memory of one backend alone)\n"
+                         "  [--parse-once 0] (1: parse the CSV once, so measured calls follow each other closely)\n"
                          "  [--cl-device -1] [--cl-query-tile 0] [--cl-history-tile 0] [--cl-work-group 0]\n"
                          "  (the last three accept lists; every combination is measured; 0 = automatic)\n"
                          "  [--output benchmark_results.csv] [--note \"CPU, system, ...\"]\n"
@@ -85,7 +100,7 @@ int main(int argc, char** argv) {
             {"--features", "4"}, {"--seed", "1337"}, {"--mode", "top-k"}, {"--k", "10"},
             {"--threshold", "0.8"}, {"--window", "1000000000"}, {"--threads", "1,2,4,8"},
             {"--repeats", "7"}, {"--warmup", "1"}, {"--output", "benchmark_results.csv"},
-            {"--note", ""}, {"--backends", ""}, {"--verify", "1"}, {"--cl-device", "-1"},
+            {"--note", ""}, {"--backends", ""}, {"--verify", "1"}, {"--parse-once", "0"}, {"--cl-device", "-1"},
             {"--cl-query-tile", "0"}, {"--cl-history-tile", "0"}, {"--cl-work-group", "0"}});
         if (args.at("--backends").empty()) {
             args["--backends"] = "sequential";
@@ -116,11 +131,13 @@ int main(int argc, char** argv) {
         if (warmup < 1) throw std::invalid_argument("--warmup must be at least 1");
         if (args.at("--verify") != "0" && args.at("--verify") != "1")
             throw std::invalid_argument("--verify must be 0 or 1");
+        if (args.at("--parse-once") != "0" && args.at("--parse-once") != "1")
+            throw std::invalid_argument("--parse-once must be 0 or 1");
         const bool verify = args.at("--verify") == "1";
         const auto engines = bench::make_engines(args, cluster);
 
         // Data is generated once and serialized once; every measurement parses it again.
-        std::string history_csv, queries_csv;
+        Input input;
         std::size_t history_count = 0, query_count = 0;
         Results reference;
         std::ofstream csv;
@@ -134,8 +151,9 @@ int main(int argc, char** argv) {
             std::ostringstream history_out, queries_out;
             correlation::write_events_csv(history_out, data.history);
             correlation::write_events_csv(queries_out, data.queries);
-            history_csv = history_out.str();
-            queries_csv = queries_out.str();
+            input.history_csv = history_out.str();
+            input.queries_csv = queries_out.str();
+            if (args.at("--parse-once") == "1") input.parsed = parse(input.history_csv, input.queries_csv, input.parse_s);
             if (verify) reference = correlation::search_batch_sequential(data.history, data.queries, config);
         });
         const Results* expected = verify ? &reference : nullptr;
@@ -143,7 +161,7 @@ int main(int argc, char** argv) {
         measuring = true;
         for (const auto& e : engines)  // warm-up: caches, thread pool, page faults
             for (int w = 0; w < warmup; ++w) {
-                if (cluster.rank == 0) measure(e, cluster, history_csv, queries_csv, config, expected);
+                if (cluster.rank == 0) measure(e, cluster, input, config, expected);
                 else assist(e, cluster, config);
             }
 
@@ -158,7 +176,7 @@ int main(int argc, char** argv) {
         for (int r = 1; r <= repeats; ++r) {
             for (const auto& e : engines) {
                 Row row;
-                if (cluster.rank == 0) row = measure(e, cluster, history_csv, queries_csv, config, expected);
+                if (cluster.rank == 0) row = measure(e, cluster, input, config, expected);
                 else assist(e, cluster, config);
                 std::pair<std::uint64_t, std::uint64_t> memory{correlation::peak_memory_bytes(),
                                                                correlation::peak_memory_bytes()};
@@ -201,6 +219,7 @@ int main(int argc, char** argv) {
                  << "\nwindow_seconds=" << config.window_seconds << "\nweights=all 1"
                  << "\nrepeats=" << repeats << "\nwarmup=" << warmup << "\nbackends=" << args.at("--backends")
                  << "\nthreads=" << args.at("--threads") << "\nverify=" << verify
+                 << "\nparse_once=" << args.at("--parse-once")
                  << "\ncl_device=" << args.at("--cl-device") << "\ncl_query_tile=" << args.at("--cl-query-tile")
                  << "\ncl_history_tile=" << args.at("--cl-history-tile")
                  << "\ncl_work_group=" << args.at("--cl-work-group")
