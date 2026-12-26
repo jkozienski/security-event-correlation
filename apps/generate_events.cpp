@@ -1,71 +1,50 @@
 #include "cli.hpp"
 #include "correlation/generator.hpp"
-#include <filesystem>
 #include <fstream>
+#include <iostream>
+
+using namespace correlation;
 
 int main(int argc, char** argv) {
     try {
-        if (argc == 2 && std::string(argv[1]) == "--help") {
+        if (cli::wants_help(argc, argv)) {
             std::cout << "generate_events [--history history.csv] [--queries queries.csv] [--count 1000]\n"
                          "  [--query-count 10] [--features 4] [--seed 1337] [--start 1700000000] [--step 1]\n"
-                         "Labelled series (the options below require --labels):\n"
+                         "Labelled series (used only with --labels):\n"
                          "  [--labels labels.csv] [--series 20] [--series-length 20] [--series-duration 600]\n"
                          "  [--related-queries 0.5] [--field-change 0.15] [--feature-noise 0.1]\n";
             return 0;
         }
         const auto args = cli::parse(argc, argv, {{"--history", "history.csv"}, {"--queries", "queries.csv"},
             {"--count", "1000"}, {"--query-count", "10"}, {"--features", "4"}, {"--seed", "1337"},
-            {"--start", "1700000000"}, {"--step", "1"}, {"--labels", ""}, {"--series", ""},
-            {"--series-length", ""}, {"--series-duration", ""}, {"--related-queries", ""},
-            {"--field-change", ""}, {"--feature-noise", ""}});
-        correlation::LabeledConfig c;
-        c.history_count = cli::number<std::size_t>(args.at("--count"));
-        c.query_count = cli::number<std::size_t>(args.at("--query-count"));
-        c.feature_count = cli::number<std::size_t>(args.at("--features"));
-        c.seed = cli::number<std::uint32_t>(args.at("--seed"));
-        c.start_timestamp = cli::number<std::uint64_t>(args.at("--start"));
-        c.step_seconds = cli::number<std::uint64_t>(args.at("--step"));
-        const bool labeled = !args.at("--labels").empty();
-        // cli::parse guarantees option/value pairs; only explicitly given series options override defaults.
-        for (int i = 1; i < argc; i += 2) {
-            const std::string key = argv[i], value = argv[i + 1];
-            if (key == "--series") c.series_count = cli::number<std::size_t>(value);
-            else if (key == "--series-length") c.series_length = cli::number<std::size_t>(value);
-            else if (key == "--series-duration") c.series_duration_seconds = cli::number<std::uint64_t>(value);
-            else if (key == "--related-queries") c.related_query_ratio = cli::real(value);
-            else if (key == "--field-change") c.field_change_probability = cli::real(value);
-            else if (key == "--feature-noise") c.feature_noise = cli::real(value);
-            else continue;
-            if (!labeled) throw std::invalid_argument(key + " requires --labels");
+            {"--start", "1700000000"}, {"--step", "1"}, {"--labels", ""}, {"--series", "20"},
+            {"--series-length", "20"}, {"--series-duration", "600"}, {"--related-queries", "0.5"},
+            {"--field-change", "0.15"}, {"--feature-noise", "0.1"}});
+        LabeledConfig c;
+        c.history_count = cli::parse_integer<std::size_t>(args.at("--count"));
+        c.query_count = cli::parse_integer<std::size_t>(args.at("--query-count"));
+        c.feature_count = cli::parse_integer<std::size_t>(args.at("--features"));
+        c.seed = cli::parse_integer<std::uint32_t>(args.at("--seed"));
+        c.start_timestamp = cli::parse_integer<std::uint64_t>(args.at("--start"));
+        c.step_seconds = cli::parse_integer<std::uint64_t>(args.at("--step"));
+        c.series_count = cli::parse_integer<std::size_t>(args.at("--series"));
+        c.series_length = cli::parse_integer<std::size_t>(args.at("--series-length"));
+        c.series_duration_seconds = cli::parse_integer<std::uint64_t>(args.at("--series-duration"));
+        c.related_query_ratio = cli::parse_real(args.at("--related-queries"));
+        c.field_change_probability = cli::parse_real(args.at("--field-change"));
+        c.feature_noise = cli::parse_real(args.at("--feature-noise"));
+
+        const auto& labels = args.at("--labels");
+        LabeledDataset data;
+        if (labels.empty()) static_cast<Dataset&>(data) = generate_dataset(c);
+        else data = generate_labeled_dataset(c);
+        std::ofstream history_file(args.at("--history")), queries_file(args.at("--queries"));
+        write_events_csv(history_file, data.history);
+        write_events_csv(queries_file, data.queries);
+        if (!labels.empty()) {
+            std::ofstream labels_file(labels);
+            write_labels_csv(labels_file, data);
         }
-        const auto hpath = std::filesystem::weakly_canonical(args.at("--history"));
-        const auto qpath = std::filesystem::weakly_canonical(args.at("--queries"));
-        const auto same = [](const std::filesystem::path& a, const std::filesystem::path& b) {
-            return a == b || (std::filesystem::exists(a) && std::filesystem::exists(b) &&
-                              std::filesystem::equivalent(a, b));
-        };
-        if (same(hpath, qpath))
-            throw std::invalid_argument("History and queries require different output files");
-        std::filesystem::path lpath;
-        if (labeled) {
-            lpath = std::filesystem::weakly_canonical(args.at("--labels"));
-            if (same(lpath, hpath) || same(lpath, qpath))
-                throw std::invalid_argument("Labels require a different output file than events");
-        }
-        correlation::LabeledDataset result;
-        if (labeled) result = correlation::generate_labeled_dataset(c);
-        else result.data = correlation::generate_dataset(
-            {c.history_count, c.query_count, c.feature_count, c.seed, c.start_timestamp, c.step_seconds});
-        const auto& data = result.data;
-        std::ofstream history(hpath), queries(qpath), labels;
-        if (labeled) labels.open(lpath);
-        if (!history || !queries || (labeled && !labels)) throw std::runtime_error("Cannot open output files");
-        correlation::write_events_csv(history, data.history);
-        correlation::write_events_csv(queries, data.queries);
-        if (labeled) correlation::write_labels_csv(labels, result);
-        history.close(); queries.close();
-        if (labeled) labels.close();
-        if (!history || !queries || (labeled && !labels)) throw std::runtime_error("Cannot close output files");
         std::cout << "Generated " << data.history.size() << " history events and " << data.queries.size() << " queries\n";
         return 0;
     } catch (const std::exception& e) {
