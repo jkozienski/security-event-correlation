@@ -14,9 +14,8 @@ from collections import defaultdict
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-# Categorical colours in a fixed, colour-blind-checked order.
 BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN = "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"
 GRAY = "#666666"
 DATASET = ("history", "queries", "features", "seed", "mode", "k", "threshold", "window")
@@ -32,7 +31,7 @@ def read(paths):
             rows = [dict(r, file=path) for r in reader]
         if "core_s" in columns:
             for r in rows:
-                r.setdefault("processes", "1")  # files written before MPI was measured
+                r.setdefault("processes", "1")
             benchmark += rows
         elif "latency_s" in columns:
             latency += rows
@@ -208,7 +207,7 @@ def plot_opencl(rows, out):
         for column, label, colour in parts:
             if column:
                 widths = [statistics.median(values(configs[k], column)) for k in keys]
-            else:  # validation, buffer allocation and everything not timed separately
+            else:
                 widths = [statistics.median(float(r["core_s"]) - sum(float(r[c]) for c, _, _ in parts if c)
                                             for r in configs[k]) for k in keys]
             ax.barh(range(len(keys)), widths, 0.7, left=left, color=colour, label=label, edgecolor="white")
@@ -223,7 +222,6 @@ def plot_opencl(rows, out):
 
 
 def plot_memory(rows, out):
-    # Only isolated measurements: one configuration in the file and no reference (--verify 0).
     isolated = []
     for data in group(rows, ("file",)).values():
         if len(group(data, CONFIG + DATASET)) == 1 and data[0]["equal_to_reference"] == "":
@@ -232,7 +230,7 @@ def plot_memory(rows, out):
         if rows:
             print("No memory plot: it needs files measured with one configuration and --verify 0.")
         return
-    lines = group(isolated, CONFIG[:3])  # resolved OpenCL tiles depend on the history size
+    lines = group(isolated, CONFIG[:3])
     fig, ax = plt.subplots(figsize=(10, 4.6))
     colours = [BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN]
     if len(lines) > len(colours):
@@ -257,7 +255,7 @@ def plot_latency(rows, out):
         keys = sorted(configs, key=lambda k: (["sequential", "openmp", "mpi", "opencl"].index(k[0]), order(k[1:])))
         labels = [name(*k) for k in keys]
         ordered = [sorted(values(configs[k], "latency_s")) for k in keys]
-        rank = lambda s, p: s[max(1, math.ceil(p * len(s) / 100 - 1e-9)) - 1] * 1000  # nearest-rank
+        rank = lambda s, p: s[max(1, math.ceil(p * len(s) / 100 - 1e-9)) - 1] * 1000
         fig, ax = bar_figure(labels, 0.6)
         paired_bars(ax, labels, [("mediana (P50)", BLUE, [rank(s, 50) for s in ordered], None),
                                  ("P95", ORANGE, [rank(s, 95) for s in ordered], None)])
@@ -278,7 +276,7 @@ def plot_quality(rows, out):
             fig, ax = plt.subplots(figsize=(8, 4.6))
             for metric, text, colour, marker in (("precision", "precision", BLUE, "o"), ("recall", "recall", ORANGE, "s")):
                 points = [(float(x[0]), [float(r[metric]) for r in by_x[x] if r[metric] != ""]) for x in xs]
-                points = [(x, v) for x, v in points if v]  # undefined values are not drawn
+                points = [(x, v) for x, v in points if v]
                 if not points:
                     continue
                 means = [statistics.mean(v) for _, v in points]
@@ -298,7 +296,6 @@ def main():
     parser.add_argument("--prefix", default="results", help="path prefix of the written PNG files")
     args = parser.parse_args()
     benchmark, latency, quality = read(args.files)
-    # The raw latency file has no history size; its summary next to it does.
     for r in latency:
         try:
             with open(r["file"] + ".summary.csv", newline="") as f:
