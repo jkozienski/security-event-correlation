@@ -2,7 +2,7 @@
 
 Plik tworzy `benchmarks/summarize_experiments.py`; nie edytuj go ręcznie.
 
-Pomiary porównane z referencją: 525, niezgodne: 0.
+Pomiary porównane z referencją: 693, niezgodne: 0.
 
 ### Porównanie wersji, top-k
 
@@ -66,6 +66,45 @@ Pomiary porównane z referencją: 525, niezgodne: 0.
 | WSL | MPI (lokalne), 6 proc. | 0.873 (0.857–0.925) | 4.77 | 0.79 |
 | WSL | MPI (lokalne), 8 proc. | 0.732 (0.695–0.770) | 5.68 | 0.71 |
 | WSL | MPI (lokalne), 12 proc. | 0.596 (0.580–0.624) | 6.98 | 0.58 |
+
+### Pełny czas: osobne uruchomienia programu z odczytem plików
+
+| Środowisko | Wersja | Obliczenia [s]: mediana (min–max) | Przyspieszenie obliczeń | Cały program [s]: mediana (min–max) | Przyspieszenie całości |
+| --- | --- | --- | --- | --- | --- |
+| Windows | sekwencyjna | 4.398 (4.295–4.441) | 1.00 | 7.425 (7.325–7.481) | 1.00 |
+| Windows | OpenMP, 1 wątk. | 4.383 (4.326–4.503) | 1.00 | 7.398 (7.348–7.546) | 1.00 |
+| Windows | OpenMP, 6 wątk. | 0.773 (0.766–0.784) | 5.69 | 3.809 (3.783–3.833) | 1.95 |
+| Windows | OpenMP, 12 wątk. | 0.571 (0.567–0.585) | 7.70 | 3.613 (3.589–3.663) | 2.05 |
+| Windows | OpenCL (GPU) | 0.312 (0.301–0.325) | 14.10 | 3.407 (3.394–3.436) | 2.18 |
+| WSL | sekwencyjna | 3.663 (3.636–3.711) | 1.00 | 4.079 (4.059–4.128) | 1.00 |
+| WSL | OpenMP, 1 wątk. | 3.676 (3.648–3.708) | 1.00 | 4.097 (4.069–4.120) | 1.00 |
+| WSL | OpenMP, 6 wątk. | 0.801 (0.770–0.868) | 4.57 | 1.222 (1.185–1.290) | 3.34 |
+| WSL | OpenMP, 12 wątk. | 0.523 (0.518–0.544) | 7.01 | 0.941 (0.928–0.967) | 4.33 |
+| WSL | MPI (lokalne), 1 proc. | 3.685 (3.673–3.697) | 0.99 | 4.142 (4.121–4.148) | 0.98 |
+| WSL | MPI (lokalne), 6 proc. | 0.918 (0.884–0.967) | 3.99 | 1.519 (1.431–1.596) | 2.68 |
+| WSL | MPI (lokalne), 12 proc. | 0.589 (0.583–0.628) | 6.22 | 1.419 (1.405–1.451) | 2.88 |
+
+### Preselekcja i OpenMP na tych samych danych: próg 0,8, okno 3600 s
+
+| Środowisko | Wersja | Obliczenia [s]: mediana (min–max) | Przyspieszenie obliczeń | Cały program [s]: mediana (min–max) | Przyspieszenie całości |
+| --- | --- | --- | --- | --- | --- |
+| Windows | sekwencyjna | 0.632 (0.621–0.644) | 1.00 | 3.641 (3.613–3.663) | 1.00 |
+| Windows | OpenMP, 12 wątk. | 0.094 (0.093–0.096) | 6.76 | 3.095 (3.075–3.168) | 1.18 |
+| Windows | preselekcja operacja+urządzenie, 1 wątek | 0.056 (0.055–0.059) | 11.27 | 3.058 (3.045–3.086) | 1.19 |
+| WSL | sekwencyjna | 0.667 (0.654–0.682) | 1.00 | 1.090 (1.073–1.111) | 1.00 |
+| WSL | OpenMP, 12 wątk. | 0.097 (0.096–0.098) | 6.90 | 0.512 (0.507–0.522) | 2.13 |
+| WSL | preselekcja operacja+urządzenie, 1 wątek | 0.047 (0.047–0.049) | 14.18 | 0.464 (0.461–0.469) | 2.35 |
+
+### Preselekcja i OpenMP na tych samych danych: próg 0,8, okno obejmuje całą historię
+
+| Środowisko | Wersja | Obliczenia [s]: mediana (min–max) | Przyspieszenie obliczeń | Cały program [s]: mediana (min–max) | Przyspieszenie całości |
+| --- | --- | --- | --- | --- | --- |
+| Windows | sekwencyjna | 1.928 (1.881–1.969) | 1.00 | 5.070 (4.999–5.135) | 1.00 |
+| Windows | OpenMP, 12 wątk. | 0.269 (0.267–0.272) | 7.17 | 3.408 (3.389–3.437) | 1.49 |
+| Windows | preselekcja operacja+urządzenie, 1 wątek | 0.278 (0.273–0.281) | 6.94 | 3.424 (3.389–3.444) | 1.48 |
+| WSL | sekwencyjna | 1.714 (1.708–1.736) | 1.00 | 2.168 (2.152–2.189) | 1.00 |
+| WSL | OpenMP, 12 wątk. | 0.259 (0.256–0.278) | 6.63 | 0.709 (0.703–0.731) | 3.06 |
+| WSL | preselekcja operacja+urządzenie, 1 wątek | 0.289 (0.285–0.306) | 5.93 | 0.737 (0.734–0.751) | 2.94 |
 
 ### Liczba zdarzeń w historii
 

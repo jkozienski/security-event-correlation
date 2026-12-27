@@ -20,10 +20,10 @@ Historia 200 000 zdarzeń, 1000 zapytań, top-10, okno obejmujące całą histor
 Przyspieszenie liczymy względem wersji sekwencyjnej z tego samego środowiska.
 Zapytania/s to przepustowość całego zestawu, a nie czas jednego zapytania (sekcja 5.6).
 
-- **Poprawność:** wszystkie 525 pomiarów porównanych z wersją sekwencyjną dało wyniki
+- **Poprawność:** wszystkie 693 pomiary porównane z wersją sekwencyjną dały wyniki
   identyczne co do bitu.
-- **Czas całkowity zmienia obraz:** na Windowsie samo wczytanie CSV trwa ok. 3,3 s, więc
-  GPU skraca cały program z 7,66 s tylko do 3,62 s.
+- **Czas całkowity zmienia obraz:** na Windowsie samo wczytanie CSV trwa ok. 3 s, więc
+  GPU skraca cały program z 7,43 s tylko do 3,41 s (sekcja 5.8).
 - **Najtańsze przyspieszenie to lepszy algorytm:** indeks po czasie i dwóch polach
   przyspiesza jednowątkowe wyszukiwanie 17 razy bez utraty dopasowań (próg 0,8, okno 1 h).
 - **Równoległość nie zawsze pomaga:** pojedynczego zapytania nie przyspiesza żadna
@@ -101,14 +101,16 @@ kopcu wykonują funkcje biblioteki standardowej C++ (`std::sort`, `std::inplace_
   ani przygotowania GPU (0,13 s).
 - **Czas całkowity (`total_s`)** dodaje odczyt i zapis CSV w pamięci oraz przygotowanie GPU.
   Odczyt CSV i przygotowanie GPU zmierzyliśmy raz na serię i doliczyliśmy do każdego
-  powtórzenia, więc rozrzut `total_s` ich nie obejmuje. Pomiar pełnego czasu z osobnym
-  uruchomieniem programu w każdym powtórzeniu (`benchmarks/full_time.sh`) nie jest
-  jeszcze wykonany.
+  powtórzenia, więc rozrzut `total_s` ich nie obejmuje.
+- **Pełny czas programu** (sekcja 5.8) zmierzyliśmy osobno: każde powtórzenie to nowe
+  uruchomienie programu (`benchmarks/full_time.sh`). Obejmuje start MPI lub przygotowanie
+  GPU, odczyt plików, obliczenia i zapis wyników. Nie obejmuje uruchomienia procesów
+  przez system i `mpiexec`.
 - **Dwa środowiska:** OpenCL nie działa na naszej karcie w WSL, a MPI zmierzyliśmy
   właśnie tam. Przyspieszenie liczymy więc zawsze względem wersji sekwencyjnej z tego
   samego środowiska.
-- **Wersja kodu:** pomiary wykonaliśmy przed końcowym uproszczeniem kodu (commit `e2904a7`).
-  Algorytmy i podział pracy pozostały te same.
+- **Wersja kodu:** pełny czas zmierzyliśmy na wersji końcowej, a pozostałe pomiary przed
+  uproszczeniem kodu (commit `e2904a7`). Algorytmy i podział pracy pozostały te same.
 - **MPI jest lokalne:** wszystkie procesy działały na jednym komputerze. To nie jest
   pomiar klastra.
 - Podczas pomiarów w tle działały zwykłe programy użytkownika. Po zmianie MPI powtórzyliśmy
@@ -243,6 +245,25 @@ To szczytowa pamięć procesu pomiarowego, razem z tekstem CSV. Pamięć rośnie
 z historią. OpenMP nie kopiuje historii, a MPI i OpenCL płacą stały koszt bibliotek oraz
 przechowują kopie danych.
 
+### 5.8. Pełny czas programu
+
+Te same dane co w sekcji 1, każde powtórzenie to osobne uruchomienie programu:
+
+| Środowisko | Wersja | Obliczenia [s] | Cały program [s]: mediana (min–max) | Przyspieszenie obliczeń | Przyspieszenie całości |
+| --- | --- | --- | --- | --- | --- |
+| Windows | Sekwencyjna | 4,398 | 7,425 (7,325–7,481) | 1 | 1 |
+| Windows | OpenMP, 12 wątków | 0,571 | 3,613 (3,589–3,663) | 7,7 | 2,1 |
+| Windows | OpenCL | 0,312 | 3,407 (3,394–3,436) | 14,1 | 2,2 |
+| WSL | Sekwencyjna | 3,663 | 4,079 (4,059–4,128) | 1 | 1 |
+| WSL | OpenMP, 12 wątków | 0,523 | 0,941 (0,928–0,967) | 7,0 | 4,3 |
+| WSL | MPI lokalne, 6 procesów | 0,918 | 1,519 (1,431–1,596) | 4,0 | 2,7 |
+| WSL | MPI lokalne, 12 procesów | 0,589 | 1,419 (1,405–1,451) | 6,2 | 2,9 |
+
+Odczyt, zapis i przygotowanie nie są zrównoleglone, więc ograniczają zysk całego programu.
+Na Windowsie zajmują ok. 3 s, dlatego OpenMP i OpenCL dają prawie ten sam wynik. MPI na
+12 procesach liczy prawie tak szybko jak OpenMP, ale poza obliczeniami zużywa 0,83 s
+zamiast 0,42 s.
+
 ## 6. Jakość wyników
 
 Generator tworzy serie powiązanych zdarzeń ukryte w tle. Etykiety wynikają ze scenariusza,
@@ -288,6 +309,19 @@ gwarantuje brak strat. W `top-k` takiej gwarancji nie ma.
 Zysk zależy od okna: gdy obejmuje całą historię, sam indeks czasu nie pomaga
 (0,7× w top-10), a operacja lub urządzenie daje 6,9× przy progu 0,8.
 
+**Porównanie z OpenMP.** Te same dane z etykietami, 200 000 zdarzeń, 1000 zapytań, próg 0,8.
+Tabela podaje czas obliczeń w sekundach, a w nawiasie przyspieszenie:
+
+| Środowisko | Okno | Sekwencyjna | OpenMP, 12 wątków | Preselekcja (operacja lub urządzenie), 1 wątek |
+| --- | --- | --- | --- | --- |
+| Windows | 1 h | 0,632 | 0,094 (6,8) | 0,056 (11,3) |
+| Windows | Cała historia | 1,928 | 0,269 (7,2) | 0,278 (6,9) |
+| WSL | 1 h | 0,667 | 0,097 (6,9) | 0,047 (14,2) |
+| WSL | Cała historia | 1,714 | 0,259 (6,6) | 0,289 (5,9) |
+
+Przy krótkim oknie jeden wątek z preselekcją wygrywa z 12 wątkami, a przy oknie na całą
+historię jest nieco wolniejszy. Wyniki były identyczne z pełnym wyszukiwaniem.
+
 ![Preselekcja](../benchmarks/results/t14/plots/preselekcja.png)
 
 ## 8. Ograniczenia
@@ -305,9 +339,10 @@ Zysk zależy od okna: gdy obejmuje całą historię, sam indeks czasu nie pomaga
 2. Sposób podziału danych decyduje o skalowaniu: przy krótkim oknie czasu ciągłe
    bloki w MPI prawie nie dawały przyspieszenia, a podział cykliczny ze scalaniem list daje 3,0×.
 3. Ograniczenie liczby porównań przyspiesza jednowątkowe wyszukiwanie 17× przy oknie 1 h
-   i progu 0,8, bez utraty dopasowań. Z OpenMP nie porównaliśmy go jeszcze na tych samych
-   danych.
-4. Na Windowsie po przyspieszeniu obliczeń najdłużej trwa wczytywanie danych.
+   i progu 0,8, bez utraty dopasowań. Na tych samych danych jeden wątek
+   z preselekcją był wtedy 1,7–2,1 raza szybszy od OpenMP z 12 wątkami.
+4. Na Windowsie po przyspieszeniu obliczeń najdłużej trwa wczytywanie danych, dlatego
+   cały program przyspiesza tylko ok. 2 razy, mimo że same obliczenia nawet 14 razy.
 
 ## 10. Jak powtórzyć
 
