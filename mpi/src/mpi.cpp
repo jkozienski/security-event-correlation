@@ -102,7 +102,8 @@ Results gather(Results results, const SearchConfig& config, int rank, int size) 
         if (config.mode == SearchMode::TopK && matches.size() > config.k) matches.resize(config.k);
     }
     MPI_Type_free(&match_type);
-    return rank == root ? results : Results{};
+    if (rank != root) results.clear();
+    return results;
 }
 
 Results distributed_search(const std::vector<Event>& history, const std::vector<Event>& queries,
