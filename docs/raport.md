@@ -103,7 +103,7 @@ kopcu wykonują funkcje biblioteki standardowej C++ (`std::sort`, `std::inplace_
   Odczyt CSV i przygotowanie GPU zmierzyliśmy raz na serię i doliczyliśmy do każdego
   powtórzenia, więc rozrzut `total_s` ich nie obejmuje.
 - **Pełny czas programu** (sekcja 5.8) zmierzyliśmy osobno: każde powtórzenie to nowe
-  uruchomienie programu (`benchmarks/full_time.sh`). Obejmuje start MPI lub przygotowanie
+  uruchomienie programu (`scripts/full_time.sh`). Obejmuje start MPI lub przygotowanie
   GPU, odczyt plików, obliczenia i zapis wyników. Nie obejmuje uruchomienia procesów
   przez system i `mpiexec`.
 - **Dwa środowiska:** OpenCL nie działa na naszej karcie w WSL, a MPI zmierzyliśmy
@@ -117,7 +117,7 @@ kopcu wykonują funkcje biblioteki standardowej C++ (`std::sort`, `std::inplace_
   wszystkie pomiary w WSL, a serię główną i opóźnienia drugi raz, bo miały duży rozrzut.
   W WSL różnice rzędu 10% między wersjami mogą być przypadkowe.
 
-Wszystkie tabele z rozrzutem: [summary.md](../benchmarks/results/t14/summary.md).
+Wszystkie tabele z rozrzutem: [summary.md](../results/summary.md).
 
 ## 5. Wyniki wydajności
 
@@ -137,8 +137,8 @@ liczby nieco się różnią. Efektywność spada
 wyraźniej powyżej 6 wątków, bo procesor ma 6 fizycznych rdzeni, a kolejne wątki dzielą
 ich zasoby.
 
-![Skalowanie OpenMP](../benchmarks/results/t14/plots/windows_skalowanie_openmp.png)
-![Skalowanie MPI](../benchmarks/results/t14/plots/wsl_skalowanie_mpi.png)
+![Skalowanie OpenMP](../results/plots/windows_skalowanie_openmp.png)
+![Skalowanie MPI](../results/plots/wsl_skalowanie_mpi.png)
 
 ### 5.2. OpenCL
 
@@ -154,8 +154,8 @@ ich zasoby.
   gdzie OpenMP osiąga 8,1×. Prawdopodobna przyczyna to wolne obliczenia `double` na
   kartach konsumenckich; nie mierzyliśmy tego osobno.
 
-![Grupa robocza](../benchmarks/results/t14/plots/opencl_grupy.png)
-![Podział czasu OpenCL](../benchmarks/results/t14/plots/opencl_czas.png)
+![Grupa robocza](../results/plots/opencl_grupy.png)
+![Podział czasu OpenCL](../results/plots/opencl_czas.png)
 
 ### 5.3. Podział historii w MPI
 
@@ -212,7 +212,7 @@ Przepustowość w zapytaniach na sekundę (500 zapytań, top-10):
 | 100 000 | 576 | 3804 | 4522 | 2013 |
 | 400 000 | 111 | 801 | 1094 | 491 |
 
-![Skala historii](../benchmarks/results/t14/plots/historia.png)
+![Skala historii](../results/plots/historia.png)
 
 ### 5.6. Opóźnienie pojedynczego zapytania
 
@@ -286,7 +286,7 @@ z których połowa należy do tła.
   dla nich podobne zdarzenia.
 - Wszystkie wersje zwracają te same wyniki, więc mają identyczną jakość.
 
-![Jakość a próg](../benchmarks/results/t14/plots/jakosc_prog.png)
+![Jakość a próg](../results/plots/jakosc_prog.png)
 
 ## 7. Wstępny wybór kandydatów
 
@@ -322,7 +322,7 @@ Tabela podaje czas obliczeń w sekundach, a w nawiasie przyspieszenie:
 Przy krótkim oknie jeden wątek z preselekcją wygrywa z 12 wątkami, a przy oknie na całą
 historię jest nieco wolniejszy. Wyniki były identyczne z pełnym wyszukiwaniem.
 
-![Preselekcja](../benchmarks/results/t14/plots/preselekcja.png)
+![Preselekcja](../results/plots/preselekcja.png)
 
 ## 8. Ograniczenia
 
@@ -347,4 +347,4 @@ historię jest nieco wolniejszy. Wyniki były identyczne z pełnym wyszukiwaniem
 ## 10. Jak powtórzyć
 
 Polecenia są w [README.md](../README.md), w części „Powtórzenie eksperymentów z raportu”.
-Surowe pliki CSV z konfiguracją każdego pomiaru: `benchmarks/results/t14/`.
+Surowe pliki CSV z konfiguracją każdego pomiaru: `results/`.
