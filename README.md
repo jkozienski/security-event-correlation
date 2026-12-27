@@ -3,7 +3,7 @@
 Program znajduje dla każdego nowego zdarzenia najbardziej podobne wcześniejsze zdarzenia
 z historii. Ma cztery wersje: sekwencyjną (referencja), OpenMP, MPI i OpenCL.
 
-Metoda, wyniki pomiarów, wnioski i podział pracy: [raport](reports/raport.md).
+Metoda, wyniki pomiarów, wnioski i podział pracy: [raport](docs/raport.md).
 
 ## Budowanie i testy
 
@@ -91,18 +91,24 @@ Wszystkie wersje liczą w `double` w tej samej kolejności, więc wyniki są ide
 
 | Katalog | Zawartość |
 | --- | --- |
-| `common/` | Model zdarzenia, walidacja, podobieństwo, CSV |
-| `generator/` | Dane syntetyczne i etykiety |
-| `sequential/` | Wersja sekwencyjna |
-| `openmp/` | Podział zapytań między wątki, historia tylko do odczytu |
-| `mpi/` | Cykliczny podział historii między procesy i scalanie wyników na randze 0 |
-| `opencl/` | Kernele i obsługa kafli zapytania × historia |
-| `preselection/` | Wstępny wybór kandydatów i pomiar utraconych dopasowań |
-| `search/` | Wybór wersji i obsługa sesji MPI |
+| `include/correlation/`, `src/` | Biblioteka z całą logiką programu (moduły poniżej) |
 | `apps/` | Programy `main` i `generate_events` |
-| `benchmarks/` | Programy pomiarowe, skrypty i surowe wyniki w `results/t14/` |
+| `benchmarks/` | Programy pomiarowe |
 | `tests/` | Testy poprawności |
-| `reports/` | Raport |
+| `scripts/` | Uruchamianie eksperymentów, tabele i wykresy |
+| `results/` | Surowe wyniki (`windows/`, `wsl/`), wykresy i [tabele](results/summary.md) |
+| `docs/` | [Raport](docs/raport.md) |
+
+| Moduł w `src/` | Zawartość |
+| --- | --- |
+| `common.cpp`, `csv.cpp` | Walidacja, podobieństwo, kolejność wyników, CSV |
+| `sequential.cpp` | Wersja sekwencyjna |
+| `openmp.cpp` | Podział zapytań między wątki, historia tylko do odczytu |
+| `mpi.cpp` | Cykliczny podział historii między procesy i scalanie wyników na randze 0 |
+| `opencl.cpp`, `kernels.cl` | Obsługa kafli zapytania × historia i kernele |
+| `preselection.cpp` | Wstępny wybór kandydatów i pomiar utraconych dopasowań |
+| `generator.cpp`, `labeled.cpp` | Dane syntetyczne i etykiety |
+| `search.cpp`, `session.cpp` | Wybór wersji i obsługa sesji MPI |
 
 ## Pomiary
 
@@ -118,7 +124,7 @@ Każdy zapisuje surowy CSV (`--output`) i konfigurację w `<output>.meta.txt`.
 ```sh
 build/benchmark --backends sequential,openmp --threads 1,2,4,8 --output openmp.csv --note "CPU, system"
 mpiexec -n 4 build/benchmark --backends mpi --output mpi_4.csv
-python benchmarks/plot_results.py --prefix wykresy openmp.csv
+python scripts/plot_results.py --prefix wykresy openmp.csv
 ```
 
 Najważniejsze kolumny `benchmark`:
@@ -139,10 +145,10 @@ Zamknij inne programy. Skrypty działają w Linuksie, WSL i Git Bash, a wykresy 
 `matplotlib`.
 
 ```sh
-bash benchmarks/run_experiments.sh build benchmarks/results/t14/windows "CPU, GPU, system"
-bash benchmarks/run_experiments.sh build-mpi benchmarks/results/t14/wsl "CPU, system"
-bash benchmarks/mpi_balance.sh build-mpi benchmarks/results/t14/wsl/mpi_balance.csv
-bash benchmarks/full_time.sh build benchmarks/results/t14/windows/full_time.csv
-bash benchmarks/full_time.sh build-mpi benchmarks/results/t14/wsl/full_time.csv
-bash benchmarks/plot_experiments.sh benchmarks/results/t14
+bash scripts/run_experiments.sh build results/windows "CPU, GPU, system"
+bash scripts/run_experiments.sh build-mpi results/wsl "CPU, system"
+bash scripts/mpi_balance.sh build-mpi results/wsl/mpi_balance.csv
+bash scripts/full_time.sh build results/windows/full_time.csv
+bash scripts/full_time.sh build-mpi results/wsl/full_time.csv
+bash scripts/plot_experiments.sh results
 ```

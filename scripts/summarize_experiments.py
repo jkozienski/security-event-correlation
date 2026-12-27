@@ -1,6 +1,6 @@
-"""Tables and combined plots of the T14 experiments.
+"""Tables and combined plots of the experiments.
 
-Usage: python benchmarks/summarize_experiments.py RESULTS_DIR
+Usage: python scripts/summarize_experiments.py RESULTS_DIR
 RESULTS_DIR has subdirectories windows/ and wsl/ written by run_experiments.sh. Writes
 summary.md and PNG files to RESULTS_DIR/plots. A speedup is always computed against the
 sequential version measured in the same environment.
@@ -129,7 +129,7 @@ def full_time(root):
                       "Cały program [s]: mediana (min–max)", "Przyspieszenie całości"], body)
 
 
-def growth(root, plots, column, patterns, xlabel, image):
+def growth(root, plots, column, patterns, xlabel, image=None):
     points = defaultdict(dict)
     body = []
     for env, label in ENVIRONMENTS.items():
@@ -146,6 +146,8 @@ def growth(root, plots, column, patterns, xlabel, image):
                     points[config_name(backend, t, p) + f", {label}"][int(x)] = s
     table(xlabel, [xlabel, "Środowisko", "Wersja", "core_s: mediana (min–max)", "Przyspieszenie", "Zapytania/s"],
           sorted(body, key=lambda r: r[0]))
+    if image is None:
+        return
     fig, ax = plt.subplots(figsize=(8, 4.6))
     for (name, data), colour, marker in zip(sorted(points.items()), (BLUE, AQUA, ORANGE, YELLOW), "os^D"):
         xs = sorted(data)
@@ -267,13 +269,13 @@ def main():
     root = Path(sys.argv[1])
     plots = root / "plots"
     plots.mkdir(exist_ok=True)
-    lines.extend(["# Wyniki eksperymentów (tabele)", "", "Plik tworzy `benchmarks/summarize_experiments.py`; nie edytuj go ręcznie.", ""])
+    lines.extend(["# Wyniki eksperymentów (tabele)", "", "Plik tworzy `scripts/summarize_experiments.py`; nie edytuj go ręcznie.", ""])
     check(root)
     comparison(root, plots)
     scaling(root)
     full_time(root)
     growth(root, plots, "history", ["history_*.csv"], "Liczba zdarzeń w historii", "historia.png")
-    growth(root, plots, "features", ["features_*.csv"], "Liczba cech", "cechy.png")
+    growth(root, plots, "features", ["features_*.csv"], "Liczba cech")
     balance(root)
     opencl(root)
     latency(root)

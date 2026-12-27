@@ -1,6 +1,6 @@
 # Wyniki eksperymentów (tabele)
 
-Plik tworzy `benchmarks/summarize_experiments.py`; nie edytuj go ręcznie.
+Plik tworzy `scripts/summarize_experiments.py`; nie edytuj go ręcznie.
 
 Pomiary porównane z referencją: 693, niezgodne: 0.
 

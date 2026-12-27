@@ -1,6 +1,6 @@
 """Plots from the raw CSV files of benchmark, latency and quality.
 
-Usage: python benchmarks/plot_results.py [--prefix results] file.csv [file.csv ...]
+Usage: python scripts/plot_results.py [--prefix results] file.csv [file.csv ...]
 Needs only matplotlib. The kind of each file is recognised by its header. Files are merged,
 so give only files measured on one computer and environment (e.g. one file per MPI process
 count). Central value: median; whiskers: min-max.
