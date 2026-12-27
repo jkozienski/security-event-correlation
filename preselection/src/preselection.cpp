@@ -1,7 +1,6 @@
 #include "correlation/preselection.hpp"
-#include "correlation/sequential.hpp"
-#include <algorithm>
-#include <stdexcept>
+#include "correlation/parse.hpp"
+#include <numeric>
 #include <unordered_set>
 
 namespace correlation {
@@ -13,67 +12,51 @@ constexpr KeyInfo key_info[] = {
     {KeyAccount, "account", &Event::account_id, &Weights::account},
     {KeySource, "source", &Event::source_id, &Weights::source},
     {KeyDestination, "destination", &Event::destination_id, &Weights::destination}};
-constexpr unsigned all_keys = 31;
 }
 
 unsigned parse_preselection(const std::string& text) {
     if (text == "time") return 0;
     unsigned keys = 0;
-    for (std::size_t begin = 0; begin <= text.size();) {
-        const auto end = std::min(text.find('+', begin), text.size());
-        const auto name = text.substr(begin, end - begin);
+    for (const auto& name : split(text, '+')) {
         const auto* key = std::find_if(std::begin(key_info), std::end(key_info),
                                        [&](const KeyInfo& k) { return name == k.name; });
-        if (key == std::end(key_info) || (keys & key->bit))
-            throw std::invalid_argument("Invalid preselection: " + text + ". Use time or distinct names from "
-                                        "operation, device, account, source, destination joined with +.");
+        if (key == std::end(key_info)) throw std::invalid_argument("Invalid preselection: " + text);
         keys |= key->bit;
-        begin = end + 1;
     }
     return keys;
 }
-std::string preselection_name(unsigned keys) {
-    std::string name;
-    for (const auto& k : key_info)
-        if (keys & k.bit) name += (name.empty() ? "" : "+") + std::string(k.name);
-    return name.empty() ? "time" : name;
-}
 
 CandidateIndex::CandidateIndex(const std::vector<Event>& history, unsigned keys) : history_(history) {
-    if (keys & ~all_keys) throw std::invalid_argument("Unknown preselection key");
     validate_events(history);
     Group order(history.size());
-    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
-    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        return history[a].timestamp != history[b].timestamp ? history[a].timestamp < history[b].timestamp : a < b;
-    });
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::sort(order.begin(), order.end(),
+              [&](std::size_t a, std::size_t b) { return history[a].timestamp < history[b].timestamp; });
     for (const auto& k : key_info) {
         if (!(keys & k.bit)) continue;
         Field field{k.member, {}};
-        for (std::size_t i : order) field.groups[history[i].*k.member].push_back(i); // keeps time order
+        for (std::size_t i : order) field.groups[history[i].*k.member].push_back(i);
         fields_.push_back(std::move(field));
     }
     if (!keys) all_ = std::move(order);
 }
 
-std::vector<Match> CandidateIndex::search_unchecked(const Event& query, const SearchConfig& config,
-                                                    PreselectionStats* stats) const {
+std::vector<Match> CandidateIndex::search(const Event& query, const SearchConfig& config,
+                                          std::size_t& candidates) const {
     std::vector<Match> matches;
-    if (config.mode == SearchMode::TopK && config.k == 0) return matches;
-    const std::uint64_t oldest = query.timestamp > config.window_seconds ? query.timestamp - config.window_seconds : 0;
+    const bool top_k = config.mode == SearchMode::TopK;
+    const std::uint64_t oldest = query.timestamp - std::min(query.timestamp, config.window_seconds);
     const auto scan = [&](const Group& group, std::size_t field) {
         auto it = std::lower_bound(group.begin(), group.end(), oldest,
                                    [&](std::size_t i, std::uint64_t time) { return history_[i].timestamp < time; });
         for (; it != group.end() && history_[*it].timestamp <= query.timestamp; ++it) {
             const Event& event = history_[*it];
-            // An event sharing several keys is in several groups; only the first one scores it.
-            const bool seen = std::any_of(fields_.begin(), fields_.begin() + static_cast<std::ptrdiff_t>(field),
+            const bool seen = std::any_of(fields_.begin(), fields_.begin() + field,
                                           [&](const Field& f) { return event.*f.member == query.*f.member; });
-            if (seen || !in_history_window(query, event, config.window_seconds)) continue;
-            if (stats) ++stats->candidates;
+            if (seen || event.id == query.id) continue;
+            ++candidates;
             const double score = similarity(query, event, config.weights);
-            if (config.mode == SearchMode::TopK || score >= config.threshold)
-                matches.push_back({event.id, event.timestamp, score});
+            if (top_k || score >= config.threshold) matches.push_back({event.id, event.timestamp, score});
         }
     };
     if (fields_.empty()) scan(all_, 0);
@@ -81,34 +64,36 @@ std::vector<Match> CandidateIndex::search_unchecked(const Event& query, const Se
         const auto group = fields_[f].groups.find(query.*fields_[f].member);
         if (group != fields_[f].groups.end()) scan(group->second, f);
     }
-    select_matches(matches, config);
+    if (top_k && matches.size() > config.k) {
+        std::partial_sort(matches.begin(), matches.begin() + config.k, matches.end(), better_match);
+        matches.resize(config.k);
+    } else {
+        std::sort(matches.begin(), matches.end(), better_match);
+    }
     return matches;
 }
 
-std::vector<std::vector<Match>> search_batch_preselected(const std::vector<Event>& history,
-                                                         const std::vector<Event>& queries,
-                                                         const SearchConfig& config, unsigned keys,
-                                                         PreselectionStats* stats) {
+Results search_batch_preselected(const std::vector<Event>& history, const std::vector<Event>& queries,
+                                 const SearchConfig& config, unsigned keys) {
     validate_batch(history, queries, config);
     const CandidateIndex index(history, keys);
-    std::vector<std::vector<Match>> results;
-    results.reserve(queries.size());
-    for (const auto& query : queries) results.push_back(index.search_unchecked(query, config, stats));
+    std::size_t candidates = 0;
+    Results results;
+    for (const auto& query : queries) results.push_back(index.search(query, config, candidates));
     return results;
 }
 
 double max_skipped_similarity(const Weights& w, std::size_t feature_count, unsigned keys) {
+    if (!keys) return 0.0;
     double sum = feature_count ? w.numeric : 0.0, total = sum;
     for (const auto& k : key_info) {
         total += w.*k.weight;
         if (!(keys & k.bit)) sum += w.*k.weight;
     }
-    return keys ? sum / total : 0.0; // without keys nothing in the window is skipped
+    return sum / total;
 }
 
-PreselectionLoss compare_with_reference(const std::vector<std::vector<Match>>& reference,
-                                        const std::vector<std::vector<Match>>& preselected) {
-    if (reference.size() != preselected.size()) throw std::invalid_argument("Query count differs");
+PreselectionLoss compare_with_reference(const Results& reference, const Results& preselected) {
     PreselectionLoss loss;
     for (std::size_t q = 0; q < reference.size(); ++q) {
         std::unordered_set<std::uint64_t> found;
@@ -121,4 +106,4 @@ PreselectionLoss compare_with_reference(const std::vector<std::vector<Match>>& r
     }
     return loss;
 }
-} // namespace correlation
+}

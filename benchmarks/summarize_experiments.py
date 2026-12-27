@@ -15,12 +15,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 BLUE, ORANGE, AQUA, YELLOW, GRAY = "#257de0", "#f47230", "#00b894", "#f2a600", "#666666"
 ENVIRONMENTS = {"windows": "Windows", "wsl": "WSL"}
 LABELS = {"sequential": "sekwencyjna", "openmp": "OpenMP", "mpi": "MPI (lokalne)", "opencl": "OpenCL (GPU)"}
-lines = []  # Markdown output
+lines = []
 
 
 def read(path):
@@ -130,7 +130,7 @@ def full_time(root):
 
 
 def growth(root, plots, column, patterns, xlabel, image):
-    points = defaultdict(dict)  # backend -> x -> (speedup, core)
+    points = defaultdict(dict)
     body = []
     for env, label in ENVIRONMENTS.items():
         rows = [r for p in patterns for r in load(root / env, p)]
@@ -158,7 +158,6 @@ def growth(root, plots, column, patterns, xlabel, image):
 
 
 def balance(root):
-    # mpi_balance_blocks.csv was measured before the change from contiguous blocks to a cyclic split.
     groups = {}
     for split, name in (("ciągłe bloki", "mpi_balance_blocks.csv"), ("cykliczny", "mpi_balance.csv")):
         for key, rows in grouped(read(root / "wsl" / name), "history_order", "processes").items():

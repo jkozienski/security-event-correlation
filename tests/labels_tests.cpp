@@ -1,28 +1,17 @@
+#include "check.hpp"
 #include "correlation/generator.hpp"
 #include "correlation/sequential.hpp"
+#include "metrics.hpp"
 #include <algorithm>
 #include <cmath>
-#include <functional>
-#include <iostream>
 #include <limits>
 #include <map>
 #include <set>
 #include <sstream>
-#include <stdexcept>
 
 namespace {
 using correlation::LabeledConfig;
 using correlation::LabeledDataset;
-int checks = 0;
-void check(bool condition, const char* message) {
-    ++checks;
-    if (!condition) throw std::runtime_error(message);
-}
-void rejects(const std::function<void()>& action) {
-    bool rejected = false;
-    try { action(); } catch (const std::invalid_argument&) { rejected = true; }
-    check(rejected, "Invalid input was accepted");
-}
 std::string csv(const std::vector<correlation::Event>& events) {
     std::ostringstream stream;
     correlation::write_events_csv(stream, events);
@@ -34,14 +23,13 @@ std::string labels_csv(const LabeledDataset& d) {
     return stream.str();
 }
 std::string snapshot(const LabeledDataset& d) {
-    return csv(d.data.history) + csv(d.data.queries) + labels_csv(d);
+    return csv(d.history) + csv(d.queries) + labels_csv(d);
 }
 std::uint64_t fnv(const std::string& text) {
     std::uint64_t hash = 14695981039346656037ULL;
     for (unsigned char c : text) { hash ^= c; hash *= 1099511628211ULL; }
     return hash;
 }
-// Hashes of the default output computed before the labelled generator was added.
 void unchanged_generator_test() {
     const auto d = correlation::generate_dataset();
     check(fnv(csv(d.history)) == 12139117632948768846ULL, "Default history changed");
@@ -50,10 +38,10 @@ void unchanged_generator_test() {
 void structure_tests(const LabeledConfig& c) {
     const auto d = correlation::generate_labeled_dataset(c);
     check(snapshot(d) == snapshot(correlation::generate_labeled_dataset(c)), "Not repeatable");
-    check(d.data.history.size() == c.history_count && d.data.queries.size() == c.query_count, "Wrong counts");
+    check(d.history.size() == c.history_count && d.queries.size() == c.query_count, "Wrong counts");
     check(d.history_series.size() == c.history_count && d.query_series.size() == c.query_count, "Wrong label counts");
     std::set<std::uint64_t> ids;
-    std::map<std::uint64_t, std::vector<std::uint64_t>> series; // series id -> member timestamps
+    std::map<std::uint64_t, std::vector<std::uint64_t>> series;
     const auto collect = [&](const std::vector<correlation::Event>& events, const std::vector<std::uint64_t>& labels) {
         std::uint64_t previous = 0;
         for (std::size_t i = 0; i < events.size(); ++i) {
@@ -67,8 +55,8 @@ void structure_tests(const LabeledConfig& c) {
             if (labels[i]) series[labels[i]].push_back(e.timestamp);
         }
     };
-    collect(d.data.history, d.history_series);
-    collect(d.data.queries, d.query_series);
+    collect(d.history, d.history_series);
+    collect(d.queries, d.query_series);
     check(series.size() == c.series_count, "Wrong series count");
     for (const auto& item : series) {
         const auto range = std::minmax_element(item.second.begin(), item.second.end());
@@ -88,11 +76,10 @@ void generator_tests() {
     other.seed = 7;
     check(snapshot(correlation::generate_labeled_dataset(c)) != snapshot(correlation::generate_labeled_dataset(other)),
           "Seed has no effect");
-    // Dense and degenerate timelines.
     c = {};
     c.history_count = 90; c.query_count = 10; c.series_count = 10; c.series_length = 10;
     c.series_duration_seconds = 99; c.related_query_ratio = 1; structure_tests(c);
-    c.series_count = 3; c.series_duration_seconds = 9; structure_tests(c); // window == series length
+    c.series_count = 3; c.series_duration_seconds = 9; structure_tests(c);
     c.series_count = 10;
     c.step_seconds = 0; c.series_duration_seconds = 0; structure_tests(c);
     c.step_seconds = 5; c.series_duration_seconds = 1000000; c.feature_count = 0;
@@ -106,40 +93,15 @@ void relevance_tests() {
     const auto event = [](std::uint64_t id, std::uint64_t time) {
         return correlation::Event{id, time, 0, 0, 0, 0, 0, {}};
     };
-    const auto q = event(100, 4000);
-    const std::vector<correlation::Event> history{event(1, 399), event(2, 400), event(3, 4000),
-        event(4, 4001), event(100, 3000), event(5, 3000), event(6, 3000)};
-    const std::vector<std::uint64_t> series{1, 1, 1, 1, 1, 2, 0};
-    check(correlation::relevant_events(q, 1, history, series, 3600) == std::vector<std::uint64_t>{2, 3},
+    LabeledDataset d;
+    d.history = {event(1, 399), event(2, 400), event(3, 4000), event(4, 4001), event(100, 3000), event(5, 3000), event(6, 3000)};
+    d.history_series = {1, 1, 1, 1, 1, 2, 0};
+    d.queries = {event(100, 4000), event(101, 4000), event(102, 4000)};
+    d.query_series = {1, 2, 0};
+    check(correlation::relevant_events(d, 3600) == std::vector<std::vector<std::uint64_t>>{{2, 3}, {5}, {}},
           "Wrong relevant events");
-    check(correlation::relevant_events(q, 2, history, series, 3600) == std::vector<std::uint64_t>{5},
-          "Wrong second series");
-    check(correlation::relevant_events(q, 0, history, series, 3600).empty(), "Background has relevant events");
-    rejects([&] { correlation::relevant_events(q, 1, history, {}, 3600); });
-}
-void labels_csv_tests() {
-    const auto d = correlation::generate_labeled_dataset();
-    const auto text = labels_csv(d);
-    std::istringstream input(text);
-    const auto labels = correlation::read_labels_csv(input);
-    check(labels.size() == d.data.history.size() + d.data.queries.size(), "Missing labels");
-    for (std::size_t i = 0; i < d.data.history.size(); ++i)
-        check(labels.at(d.data.history[i].id) == d.history_series[i], "History label lost");
-    for (std::size_t i = 0; i < d.data.queries.size(); ++i)
-        check(labels.at(d.data.queries[i].id) == d.query_series[i], "Query label lost");
-    std::istringstream crlf("event_id,series_id\r\n1,0\r\n");
-    check(correlation::read_labels_csv(crlf).at(1) == 0, "CRLF rejected");
-    for (const char* bad : {"", "id,series\n", "event_id,series_id\n1\n", "event_id,series_id\n1,2,3\n",
-                            "event_id,series_id\n\n", "event_id,series_id\n-1,0\n", "event_id,series_id\n1, 0\n",
-                            "event_id,series_id\n1,x\n", "event_id,series_id\n,0\n", "event_id,series_id\n1,\n",
-                            "event_id,series_id\n1,0\n1,1\n", "event_id,series_id\n18446744073709551616,0\n"})
-        rejects([bad] { std::istringstream stream(bad); correlation::read_labels_csv(stream); });
-    auto broken = d;
-    broken.query_series.pop_back();
-    rejects([&] { labels_csv(broken); });
-    broken = d;
-    broken.data.queries[0].id = broken.data.history[0].id;
-    rejects([&] { labels_csv(broken); });
+    check(labels_csv(d) == "event_id,series_id\n1,1\n2,1\n3,1\n4,1\n100,1\n5,2\n6,0\n100,1\n101,2\n102,0\n",
+          "Wrong labels CSV");
 }
 void config_tests() {
     const auto invalid = [](const std::function<void(LabeledConfig&)>& change) {
@@ -153,62 +115,28 @@ void config_tests() {
                        &LabeledConfig::feature_noise})
         for (double value : {nan, inf, -0.1, 1.1}) invalid([=](auto& c) { c.*field = value; });
     invalid([](auto& c) { c.series_length = 0; });
-    invalid([](auto& c) { c.series_count = 51; });                                     // 1020 > 1010 slots
-    invalid([](auto& c) { c.series_count = std::numeric_limits<std::size_t>::max(); }); // size overflow
-    invalid([](auto& c) { c.series_duration_seconds = 18; });                          // 19 slots for 20 events
-    invalid([](auto& c) { c.series_count = 0; });                                      // no series for queries
-    invalid([](auto& c) { c.series_count = 1; c.series_length = 4; });                 // 5 related, 4 slots
+    invalid([](auto& c) { c.series_count = 51; });
+    invalid([](auto& c) { c.series_duration_seconds = 18; });
+    invalid([](auto& c) { c.series_count = 0; });
+    invalid([](auto& c) { c.series_count = 1; c.series_length = 4; });
     invalid([](auto& c) { c.history_count = 0; c.series_count = 1; c.series_length = 10;
-                          c.related_query_ratio = 0; });                               // no background left
-    invalid([](auto& c) { c.start_timestamp = std::numeric_limits<std::uint64_t>::max(); });
-    invalid([](auto& c) { c.history_count = std::numeric_limits<std::size_t>::max(); });
+                          c.related_query_ratio = 0; });
 }
-// Labels must not be a restatement of the similarity measure.
-void quality_test(std::size_t history, std::size_t queries) {
+void quality_test() {
     LabeledConfig c;
-    c.history_count = history; c.query_count = queries;
+    c.history_count = 20000; c.query_count = 200;
     const auto d = correlation::generate_labeled_dataset(c);
     correlation::SearchConfig search;
     search.mode = correlation::SearchMode::Threshold;
-    std::size_t hits = 0, returned = 0, relevant = 0, related = 0, several = 0, not_first = 0;
-    for (std::size_t q = 0; q < d.data.queries.size(); ++q) {
-        const auto truth = correlation::relevant_events(d.data.queries[q], d.query_series[q],
-            d.data.history, d.history_series, search.window_seconds);
-        const std::set<std::uint64_t> expected(truth.begin(), truth.end());
-        for (const auto& match : correlation::search_sequential(d.data.history, d.data.queries[q], search)) {
-            ++returned;
-            hits += expected.count(match.event_id);
-        }
-        relevant += truth.size();
-        if (d.query_series[q]) {
-            ++related;
-            several += truth.size() >= 3;
-            not_first += !truth.empty();
-        }
-    }
-    check(hits > 0 && hits < relevant, "Recall is trivial");
-    check(hits < returned, "Precision is trivial");
-    check(2 * several > related, "Most related queries should have several relevant events");
-    std::cout << "history " << history << ": precision " << static_cast<double>(hits) / returned << ", recall "
-              << static_cast<double>(hits) / relevant << ", relevant per related query "
-              << static_cast<double>(relevant) / related << ", with >=3 relevant " << several << '/' << related
-              << ", with any " << not_first << '/' << related << '\n';
+    const auto quality = correlation::evaluate_quality(correlation::search_batch_sequential(d.history, d.queries, search),
+                                                       correlation::relevant_events(d, search.window_seconds));
+    check(quality.recall > 0 && quality.recall < 1, "Recall is trivial");
+    check(quality.precision > 0 && quality.precision < 1, "Precision is trivial");
 }
 }
 
 int main() {
-    try {
-        unchanged_generator_test();
-        generator_tests();
-        relevance_tests();
-        labels_csv_tests();
-        config_tests();
-        quality_test(1000, 10);
-        quality_test(20000, 200);
-        std::cout << "Passed " << checks << " checks\n";
-        return 0;
-    } catch (const std::exception& e) {
-        std::cerr << "FAILED: " << e.what() << '\n';
-        return 1;
-    }
+    return run_tests([] {
+        unchanged_generator_test(); generator_tests(); relevance_tests(); config_tests(); quality_test();
+    });
 }

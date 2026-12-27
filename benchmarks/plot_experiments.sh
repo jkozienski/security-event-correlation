@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Rebuilds summary.md and all plots from the raw files of run_experiments.sh.
-# Usage: benchmarks/plot_experiments.sh benchmarks/results/t14
 set -euo pipefail
 results=$1 here=$(dirname "$0") python=${PYTHON:-python}
 plots=$results/plots
 rm -rf "$plots"
 "$python" "$here/summarize_experiments.py" "$results"
 draw() { local prefix=$1; shift; "$python" "$here/plot_results.py" --prefix "$plots/$prefix" "$@" >/dev/null; }
-# Memory files also produce comparison plots of the tiny memory runs; only "pamiec" is kept.
 for env in windows wsl; do
   draw "tmp_$env" "$results/$env"/memory_*.csv
   mv "$plots/tmp_${env}_pamiec.png" "$plots/${env}_pamiec.png"

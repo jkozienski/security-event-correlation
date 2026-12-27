@@ -53,8 +53,8 @@ Remisy rozstrzyga czas (nowsze pierwsze), potem ID.
 | MPI | Historia między procesy cyklicznie (co p-te zdarzenie) | Rozgłoszenie zapytań, rozesłanie części historii, scalenie wyników na randze 0 |
 | OpenCL | Kafle zapytania × historia na GPU | Osobny kopiec na work-item i scalanie na GPU; w trybie progu wspólny bufor z licznikiem atomowym |
 
-Pełnej macierzy podobieństw nie przechowuje żadna wersja. Szczegóły techniczne są
-w [CAPSULE.md](../CAPSULE.md).
+Pełnej macierzy podobieństw nie przechowuje żadna wersja. Format danych, wzór
+i opis modułów są w [README.md](../README.md).
 
 **Udział bibliotek.** Podobieństwo, filtrowanie, podział pracy, scalanie wyników i kopiec
 top-k na GPU napisaliśmy sami. Na CPU sortowanie, scalanie posortowanych list i operacje na
@@ -68,8 +68,6 @@ kopcu wykonują funkcje biblioteki standardowej C++ (`std::sort`, `std::inplace_
 | Osoba 1: Mateusz Kierepka | Model danych, generator z etykietami, wersja sekwencyjna, wspólne API, OpenMP, preselekcja |
 | Osoba 2: jkozienski | MPI, OpenCL, narzędzia pomiarowe, eksperymenty i wykresy |
 | Wspólnie | Raport i przygotowanie obrony |
-
-Tabela pokazuje odpowiedzialność za zadania według [TASKS.md](../TASKS.md).
 
 ## 3. Poprawność
 
@@ -109,6 +107,8 @@ Tabela pokazuje odpowiedzialność za zadania według [TASKS.md](../TASKS.md).
 - **Dwa środowiska:** OpenCL nie działa na naszej karcie w WSL, a MPI zmierzyliśmy
   właśnie tam. Przyspieszenie liczymy więc zawsze względem wersji sekwencyjnej z tego
   samego środowiska.
+- **Wersja kodu:** pomiary wykonaliśmy przed końcowym uproszczeniem kodu (commit `e2904a7`).
+  Algorytmy i podział pracy pozostały te same.
 - **MPI jest lokalne:** wszystkie procesy działały na jednym komputerze. To nie jest
   pomiar klastra.
 - Podczas pomiarów w tle działały zwykłe programy użytkownika. Po zmianie MPI powtórzyliśmy

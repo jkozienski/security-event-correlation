@@ -1,16 +1,12 @@
 #pragma OPENCL EXTENSION cl_khr_fp64 : enable
-// Keep every multiplication and addition separately rounded, exactly as on the CPU.
 #pragma OPENCL FP_CONTRACT OFF
 
-// Data layout: one array per field; categories are 5 consecutive uints per event and
-// features are `dims` consecutive doubles per event.
 #define CATEGORIES 5
 
 bool in_window(ulong q_id, ulong q_time, ulong h_id, ulong h_time, ulong window) {
     return h_id != q_id && h_time <= q_time && q_time - h_time <= window;
 }
 
-// Same operations in the same order as correlation::similarity. weights[5] is numeric.
 double similarity(__global const uint* a, __global const uint* b,
                   __global const double* x, __global const double* y, uint dims,
                   __constant double* weights, double total) {
@@ -24,7 +20,6 @@ double similarity(__global const uint* a, __global const uint* b,
     return clamp(sum / total, 0.0, 1.0);
 }
 
-// Same order as correlation::better_match; events are named by their history index.
 bool better(double a_score, uint a, double b_score, uint b,
             __global const ulong* times, __global const ulong* ids) {
     if (a_score != b_score) return a_score > b_score;
@@ -32,12 +27,11 @@ bool better(double a_score, uint a, double b_score, uint b,
     return ids[a] < ids[b];
 }
 
-// Bounded heap of the k best matches; the root is the worst kept match.
 void heap_offer(__global double* scores, __global uint* events, __global uint* size, uint k,
                 double score, uint event, __global const ulong* times, __global const ulong* ids) {
     uint n = *size;
     uint i;
-    if (n < k) { // sift up
+    if (n < k) {
         *size = n + 1;
         i = n;
         while (i > 0) {
@@ -47,7 +41,7 @@ void heap_offer(__global double* scores, __global uint* events, __global uint* s
             events[i] = events[parent];
             i = parent;
         }
-    } else { // replace the root and sift down
+    } else {
         if (!better(score, event, scores[0], events[0], times, ids)) return;
         i = 0;
         for (;;) {
@@ -55,7 +49,7 @@ void heap_offer(__global double* scores, __global uint* events, __global uint* s
             if (child >= n) break;
             if (child + 1 < n &&
                 better(scores[child], events[child], scores[child + 1], events[child + 1], times, ids))
-                ++child; // the worse child
+                ++child;
             if (!better(score, event, scores[child], events[child], times, ids)) break;
             scores[i] = scores[child];
             events[i] = events[child];
@@ -66,9 +60,6 @@ void heap_offer(__global double* scores, __global uint* events, __global uint* s
     events[i] = event;
 }
 
-// Work-item (lane, q) scans every lanes-th history event of the tile for one query and keeps
-// its own heap, so no synchronisation is needed. Heaps persist between history tiles.
-// The global size may be padded to a multiple of the work-group size.
 __kernel void search_top_k(
     __global const ulong* h_ids, __global const ulong* h_times,
     __global const uint* h_categories, __global const double* h_features,
@@ -93,7 +84,6 @@ __kernel void search_top_k(
     }
 }
 
-// Merges the heaps of all lanes of a query into the heap of lane 0.
 __kernel void merge_top_k(
     __global const ulong* h_ids, __global const ulong* h_times,
     const uint q_count, const uint lanes, const uint k,
@@ -108,8 +98,6 @@ __kernel void merge_top_k(
     }
 }
 
-// Appends matches to one shared buffer. `found` always counts all matches, so the host can
-// detect an overflow and repeat the work on a smaller tile; nothing is lost silently.
 __kernel void search_threshold(
     __global const ulong* h_ids, __global const ulong* h_times,
     __global const uint* h_categories, __global const double* h_features,
